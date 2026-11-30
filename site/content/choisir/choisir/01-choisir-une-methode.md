@@ -26,7 +26,7 @@ arbre:
         - {si: "Réponses vérifiables", m: 7, nom: "Données synth.", apres: 20}
         - {si: "Récompense calculable", m: 5, nom: "RL", apres: 7}
         - {si: "Calcul exact, actions", m: 19, nom: "Outils"}
-    - question: "Sans\nréentraîner"
+    - question: "Combiner ou\ndoser"
       cas: cas-sans-reentrainer
       feuilles:
         - {si: "Doser un trait (ton)", m: 11, nom: "Pilotage (steering)"}

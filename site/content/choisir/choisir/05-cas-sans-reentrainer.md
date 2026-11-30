@@ -1,7 +1,7 @@
 ---
-title: "Cas : sans réentraîner"
+title: "Cas : combiner ou doser des comportements"
 id: cas-sans-reentrainer
-description: "Modifier un modèle d'IA sans le réentraîner : fusionner plusieurs modèles spécialisés en un seul, ou orienter son ton par pilotage (steering) des activations."
+description: "Combiner ou doser des comportements sans réentraîner : fusionner plusieurs modèles spécialisés en un seul, ou orienter son ton par pilotage (steering) des activations."
 decision:
   q: "Que veut-on obtenir ?"
   choix:
