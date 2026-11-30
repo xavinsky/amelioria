@@ -760,6 +760,8 @@ td.col-resultat{background:var(--result-tint); color:var(--sec4-dark); width:30%
 .status-badge.review{background:#B3261E;}
 .status-badge.ready{background:var(--sec1);}
 .status-badge.untested{background:var(--muted);}
+.status-badge.proven, .status-badge.unproven, .status-badge.ready{color:#111;}
+.status-badge.untested{color:var(--bg);}
 
 /* ---------- AmeliorIA : catégories de méthodes (arbre de décision, légende) ---------- */
 /* Teintes de catégorie : palette catégorielle propre, validée par le validateur de palettes du skill
