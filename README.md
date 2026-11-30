@@ -12,7 +12,7 @@ Panorama exécutable des méthodes pour améliorer un modèle existant : un doss
 Tous les exemples partagent **la même structure, la même ligne de commande, les mêmes données fil rouge et le même rapport avant/après**, pour passer facilement de l'un à l'autre (voir [docs/structure-commune.md](docs/structure-commune.md)).
 
 > [!NOTE]
-> **État.** Chaque exemple porte un statut honnête : 🟢 **Démontré** (gain mesuré et net), 🟡 **Non prouvé** (s'exécute, mais le résultat ne démontre pas encore le gain) ou ⚪ **Non testé** (versions grosse infra `infra/`, jamais exécutées). Tous les exemples locaux s'exécutent, en test rapide et en configuration complète, sur un GPU de 12 Go. Statuts, résultats et réserves : `make liste` ou [exemples.yaml](exemples.yaml) ; critères : [docs/cahier-des-charges.md](docs/cahier-des-charges.md).
+> **État.** Chaque exemple porte un statut honnête, expliqué dans la légende de [Les méthodes](#les-méthodes). Tous les exemples locaux s'exécutent, en test rapide et en configuration complète, sur un GPU de 12 Go. Statuts, résultats et réserves : `make liste` ou [exemples.yaml](exemples.yaml) ; critères : [docs/cahier-des-charges.md](docs/cahier-des-charges.md).
 
 ## Démarrage
 
