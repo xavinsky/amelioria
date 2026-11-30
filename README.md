@@ -13,6 +13,8 @@ Tous les exemples partagent **la même structure, la même ligne de commande, le
 
 > [!NOTE]
 > **État.** Chaque exemple porte un statut honnête, expliqué dans la légende de [Les méthodes](#les-méthodes). Tous les exemples locaux s'exécutent, en test rapide et en configuration complète, sur un GPU de 12 Go. Statuts, résultats et réserves : `make liste` ou [exemples.yaml](exemples.yaml) ; critères : [docs/cahier-des-charges.md](docs/cahier-des-charges.md).
+>
+> **Vous pouvez prêter des GPU ?** Les versions grosse infra attendent une machine multi-GPU (idéalement un nœud de 8 GPU de 80 Go, même quelques heures) : [contactez-moi sur GitHub](https://github.com/xavinsky).
 
 ## Démarrage
 
