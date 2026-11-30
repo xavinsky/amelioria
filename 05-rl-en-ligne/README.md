@@ -40,6 +40,8 @@ Et les variantes d'algorithme (`--set algo=...`) :
 | `rloo` | REINFORCE leave-one-out : baseline = moyenne des autres réponses |
 | PPO | Avec critique appris. Plus coûteux, encore utilisé à grande échelle : voir l'infra (verl, OpenRLHF) |
 
+Ailleurs sur tekio.org — prérequis : [MemorIA ▸ Reinforcement Learning](https://tekio.org/memoria/#rl-foundations).
+
 ## Modèles concernés
 
 | Type de modèle | Exemples de modèles | Applicable | Remarques |

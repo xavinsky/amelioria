@@ -23,6 +23,8 @@ Mesures (référence bf16 puis modèle quantifié) : mémoire du modèle, tokens
 
 **Poids seuls ou poids + activations** : W4A16 réduit la mémoire et accélère le décodage, limité par la bande passante mémoire. W8A8 et FP8 accélèrent les gros lots (prefill, serveur) sur les GPU qui ont les noyaux adaptés.
 
+Ailleurs sur tekio.org — prérequis : [MemorIA ▸ Compresser un modèle](https://tekio.org/memoria/#mlops-model-compression).
+
 ## Modèles concernés
 
 | Type de modèle | Exemples de modèles | Applicable | Remarques |

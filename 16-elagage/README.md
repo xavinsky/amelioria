@@ -29,6 +29,8 @@ Pendant la cicatrisation d'un élagage non structuré, un masque booléen (1 oct
 
 Chaque étape est mesurée (origine → élagué → cicatrisé) : paramètres, sparsité, tokens/s, perplexité générale, exactitude sur la tâche.
 
+Ailleurs sur tekio.org — prérequis : [MemorIA ▸ Compresser un modèle](https://tekio.org/memoria/#mlops-model-compression).
+
 ## Modèles concernés
 
 | Type de modèle | Exemples de modèles | Applicable | Remarques |

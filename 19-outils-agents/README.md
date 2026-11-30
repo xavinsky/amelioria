@@ -29,6 +29,8 @@ L'exemple pose deux types de questions **impossibles sans outil pour un petit mo
 
 Mesures : exactitude sans outils, exactitude avec outils, nombre moyen d'appels.
 
+Ailleurs sur tekio.org — prérequis : [MemorIA ▸ Tool Calling (Function Calling)](https://tekio.org/memoria/#aieng-tool-calling) · en application : [ExemplIA ▸ Service client](https://tekio.org/exemplia/service-client.html) · en service géré : [MemorIA GCP ▸ Construire un agent](https://tekio.org/memoria-gcp/construire-un-agent.html).
+
 ## Modèles concernés
 
 | Type de modèle | Exemples de modèles | Applicable | Remarques |

@@ -30,6 +30,8 @@ L'exemple mesure trois états :
 
 Pour chacun, on mesure le **test de la clé cachée** (passkey retrieval, retrouver un nombre caché au milieu d'un long texte) à plusieurs longueurs, et la perplexité sur des documents longs. La clé est évaluée en choix forcé : la vraie clé doit être la plus probable parmi 10 candidates (hasard = 0,1). On mesure ainsi ce que le modèle a lu, indépendamment de sa façon de formuler une réponse.
 
+Ailleurs sur tekio.org — prérequis : [MemorIA ▸ Architecture](https://tekio.org/memoria/#dl-transformer-architecture).
+
 ## Modèles concernés
 
 | Type de modèle | Exemples de modèles | Applicable | Remarques |

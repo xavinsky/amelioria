@@ -29,6 +29,8 @@ Le corpus de test contient les fiches de 50 personnages fictifs, noyées dans 2 
 
 Cette même base de faits sert au pré-entraînement continu ([DATA01](../01-pre-entrainement-continu)) et au désapprentissage ([EDIT10](../10-desapprentissage)), ce qui permet de comparer directement « mettre la connaissance dans les poids » et « la fournir dans le contexte ».
 
+Ailleurs sur tekio.org — prérequis : [MemorIA ▸ Pipeline RAG](https://tekio.org/memoria/#aieng-rag-pipeline) · en application : [ExemplIA ▸ RAG](https://tekio.org/exemplia/rag.html) · en service géré : [MemorIA GCP ▸ RAG](https://tekio.org/memoria-gcp/rag.html).
+
 ## Modèles concernés
 
 | Type de modèle | Exemples de modèles | Applicable | Remarques |

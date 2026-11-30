@@ -16,6 +16,8 @@ Le fine-tuning *complet* met à jour tous les poids. C'est la version la plus ex
 
 Ce que le SFT apprend bien : le format, le style, la langue de réponse, une tâche précise, l'utilisation d'outils, le raisonnement pas à pas démontré dans les exemples. Ce qu'il apprend mal : des connaissances nouvelles fiables (risque d'hallucination accru), et un comportement meilleur que celui des exemples eux-mêmes.
 
+Ailleurs sur tekio.org — prérequis : [MemorIA ▸ Adapter un LLM](https://tekio.org/memoria/#aieng-llm-adapt), [MemorIA ▸ Encoder-only, Decoder-only, Encoder-Decoder](https://tekio.org/memoria/#dl-transformer-families) · en application : [ExemplIA ▸ Tri de tickets](https://tekio.org/exemplia/tri-tickets.html) · en service géré : [MemorIA GCP ▸ Régler un modèle Gemini](https://tekio.org/memoria-gcp/regler-gemini.html).
+
 ## Modèles concernés
 
 | Type de modèle | Exemples de modèles | Applicable | Exemple dans ce dossier |

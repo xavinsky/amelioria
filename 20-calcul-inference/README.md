@@ -25,6 +25,8 @@ Les stratégies de sélection partagent **les mêmes N échantillons**. La courb
 
 Les **modèles de raisonnement** (o1/o3, DeepSeek-R1, Qwen3 en mode thinking) intègrent cette idée dans les poids : entraînés par RL ([SIGN05](../05-rl-en-ligne)), ils génèrent eux-mêmes une longue réflexion avec vérifications et retours en arrière. Le « budget de réflexion » (nombre maximal de tokens) devient un réglage de calcul à l'inférence.
 
+Ailleurs sur tekio.org — prérequis : [MemorIA ▸ Format d'inférence & moteurs](https://tekio.org/memoria/#mlops-inference-optimization).
+
 ## Modèles concernés
 
 | Type de modèle | Exemples de modèles | Applicable | Remarques |

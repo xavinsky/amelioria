@@ -30,6 +30,8 @@ Intérêts pratiques :
 - combinaison d'adaptateurs ([EDIT08](../08-fusion-modeles)) ;
 - moins d'oubli que le fine-tuning complet (*LoRA Learns Less and Forgets Less*).
 
+Ailleurs sur tekio.org — prérequis : [MemorIA ▸ Adapter un LLM](https://tekio.org/memoria/#aieng-llm-adapt).
+
 ## Modèles concernés
 
 | Type de modèle | Exemples de modèles | Applicable | Remarques |

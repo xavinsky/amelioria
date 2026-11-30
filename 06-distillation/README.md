@@ -28,6 +28,8 @@ La température T > 1 adoucit les distributions : l'élève apprend aussi quelle
 
 Lien avec les données synthétiques ([SIGN07](../07-donnees-synthetiques)) : le mode `sequence` est une génération filtrée dont le générateur est un modèle plus fort.
 
+Ailleurs sur tekio.org — prérequis : [MemorIA ▸ Compresser un modèle](https://tekio.org/memoria/#mlops-model-compression).
+
 ## Modèles concernés
 
 | Type de modèle | Exemples de modèles | Applicable | Remarques |
