@@ -25,7 +25,7 @@ Le prompt est un hyperparamètre. On le traite comme tel : plusieurs candidats, 
 
 Toutes les méthodes des dossiers 17 à 20 passent par [`commun/generateur.py`](../commun/generateur.py). Il utilise indifféremment un modèle local ou **une API compatible OpenAI** : ces méthodes s'appliquent aussi aux modèles fermés.
 
-Ailleurs sur tekio.org — prérequis : [MemorIA ▸ Prompt Engineering](https://tekio.org/memoria/#dl-prompt-engineering).
+Ailleurs sur tekio.org — prérequis : [MemorIA ▸ Prompt Engineering](https://tekio.org/memoria/#aieng-prompt-engineering).
 
 ## Modèles concernés
 
