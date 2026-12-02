@@ -176,7 +176,7 @@ class Catalogue:
             nom = self.lien_code(e["chemin"], f"variante `{var}`" if var else "exemple principal")
             opt = f" VAR={var}" if var else ""
             reserve = f" — *{cellule(e['reserve'])}*" if e.get("reserve") else ""
-            lignes.append(f"| {nom} | {MARQUEURS[e['statut']]}{self.essais(e)} | {cellule(e['resultat'])}{reserve} "
+            lignes.append(f"| {nom} | {MARQUEURS[e['statut']]}{self.essais(e)} | {cellule(e.get('resultat', 'calcul à lancer'))}{reserve} "
                           f"| {self.durees(e)} | `make test EX={self.ident(num)}{opt}` |")
         if (DEPOT / m["dossier"] / "infra").is_dir():
             lignes.append(f"| {MARQUEURS['non-teste']} version grosse infra | | jamais exécutée | "
@@ -201,7 +201,7 @@ class Catalogue:
                     var = self.lien_code(e["chemin"], f"`{self.variante(e) or 'principal'}`")
                     reserve = f" — *{cellule(e['reserve'])}*" if e.get("reserve") else ""
                     lignes.append(f"| {self.lien(num)} | {var} | {MARQUEURS[e['statut']]} "
-                                  f"| {cellule(e['resultat'])}{reserve} | {self.durees(e)} |")
+                                  f"| {cellule(e.get('resultat', 'calcul à lancer'))}{reserve} | {self.durees(e)} |")
             blocs.append(f"## {cat['code']} · {cat['titre']}\n\n{cat['resume']}\n\n"
                          "| Méthode | Exemple | Statut | Résultat mesuré | Durée |\n|---|---|---|---|---|\n"
                          + "\n".join(lignes))
@@ -234,7 +234,7 @@ class Catalogue:
             for e in self.exemples_de(num):
                 var = self.variante(e)
                 nom = self.lien(num) + (f" · `{var}`" if var else "") + f" · {self.lien_code(e['chemin'], 'code')}"
-                ligne = f"| {nom} | {cellule(e.get('fait', ''))} | {cellule(e['resultat'])} |"
+                ligne = f"| {nom} | {cellule(e.get('fait', ''))} | {cellule(e.get('resultat', 'calcul à lancer'))} |"
                 if e["statut"] == "demontre":
                     demontres.append(ligne)
                 else:

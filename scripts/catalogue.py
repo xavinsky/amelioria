@@ -90,7 +90,7 @@ def liste(cat: dict):
                 commande = f"make test EX={num}" + (f" VAR={variante}" if variante else "")
                 etiquette = teinte(f"● {statuts[e['statut']]:<10}", e["statut"])
                 essais = f" [{e['tentatives']} tentative{'s' if e['tentatives'] > 1 else ''}]" if e.get("tentatives") else ""
-                print(f"      {etiquette} {commande:<48}{essais} {e['resultat']}")
+                print(f"      {etiquette} {commande:<48}{essais} {e.get('resultat', 'calcul à lancer')}")
                 if e.get("reserve"):
                     print(" " * 67 + teinte(f"↳ {e['reserve']}", "gris"))
             if (RACINE / m["dossier"] / "infra").is_dir():
@@ -205,7 +205,7 @@ def verifier(cat: dict, e: dict, sets: list[str], api: str, complet: bool) -> in
     if erreurs:
         return 1
     statut = cat["statuts"][e["statut"]]
-    print(f"[verifier] {e['chemin']} : prêt — statut {teinte(statut, e['statut'])} ({e['resultat']})")
+    print(f"[verifier] {e['chemin']} : prêt — statut {teinte(statut, e['statut'])} ({e.get('resultat', 'calcul à lancer')})")
     return 0
 
 
