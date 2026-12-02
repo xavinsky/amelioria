@@ -1,9 +1,12 @@
-"""Cicatrisation par distillation sur les sorties pré-calculées de l'enseignant, avec un LoRA non fusionné.
+"""Cicatrisation par distillation.
 
-L'enseignant (le modèle d'origine, dense) passe une fois sur les blocs de texte avant l'élagage : on garde, à chaque
-position, ses `k` tokens les plus probables et leurs log-probabilités. Il n'est donc plus en mémoire pendant
-l'entraînement, ce qui laisse la place à un élève plus gros. L'élève élagué reste creux et gelé, seul un adaptateur
-LoRA apprend ; il n'est pas fusionné, pour que les poids nuls le restent.
+- `TrainerDistillation` : l'enseignant (le modèle d'origine) est en mémoire à côté de l'élève élagué, KL sur toutes
+  les positions (recette Minitron).
+- `cicatriser` : sur les sorties pré-calculées de l'enseignant, avec un LoRA non fusionné (grands modèles).
+  L'enseignant passe une fois sur les blocs de texte avant l'élagage : on garde, à chaque position, ses `k` tokens
+  les plus probables et leurs log-probabilités. Il n'est donc plus en mémoire pendant l'entraînement, ce qui laisse la
+  place à un élève plus gros. L'élève élagué reste creux et gelé, seul un adaptateur LoRA apprend ; il n'est pas
+  fusionné, pour que les poids nuls le restent.
 """
 
 import pathlib
@@ -47,6 +50,24 @@ def precalculer(model, blocs, k: int, fichier: pathlib.Path, batch: int = 4) -> 
     torch.save(d, fichier)
     print(f"[cicatrisation] sorties de l'enseignant calculées : {len(ids)} blocs, top-{k}, {fichier.stat().st_size / 2**20:.0f} Mo")
     return BlocsEnseignant(**d)
+
+
+class TrainerDistillation(Trainer):
+    """Cicatrisation par distillation : KL entre le modèle élagué et l'original sur du texte brut (recette Minitron)."""
+
+    def __init__(self, *a, enseignant, **kw):
+        super().__init__(*a, **kw)
+        self.enseignant = enseignant
+
+    def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
+        inputs.pop("labels", None)
+        sortie = model(**inputs)
+        with torch.no_grad():
+            cible = self.enseignant(**inputs).logits
+        V = sortie.logits.size(-1)   # KL moyenne par token (blocs de texte sans padding)
+        perte = F.kl_div(F.log_softmax(sortie.logits.float().view(-1, V), -1), F.log_softmax(cible.float().view(-1, V), -1),
+                         log_target=True, reduction="batchmean")
+        return (perte, sortie) if return_outputs else perte
 
 
 class TrainerTopK(Trainer):

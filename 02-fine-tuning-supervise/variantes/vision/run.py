@@ -4,6 +4,8 @@ On remplace la tête de classification par une tête au bon nombre de classes et
 
 Départ réaliste : une régression logistique sur les plongements (embeddings) figés du même modèle, mesurée sur les mêmes
 images de test ; le fine-tuning doit la dépasser, pas seulement une tête de classification aléatoire.
+Avec `temoin_generaliste.activer`, un modèle généraliste multimodal (Gemma 4) classe les mêmes images sans entraînement
+(commun/generaliste.py) : il situe le petit modèle fine-tuné face à un gros modèle pris tel quel.
 """
 
 import pathlib
@@ -79,11 +81,25 @@ def main():
     reprise.entrainer(trainer)
     apres = trainer.evaluate()
 
+    apres_taux = {**preuve.taux(dernier["succes"]), "perte": round(apres["eval_loss"], 4)}
     if cfg.get("sauvegarder", True):
         trainer.save_model(f"{cfg.sortie}/modele")
         processeur.save_pretrained(f"{cfg.sortie}/modele")
+    temoin = {}
+    t = cfg.get("temoin_generaliste") or {}
+    if t.get("activer"):
+        del trainer, model
+        torch.cuda.empty_cache()
+        from commun.generaliste import Generaliste
+
+        gen = Generaliste(t.nom, t.get("quantification", "4bit"))
+        pred = gen.classer_images(test[d.colonne_image], noms_classes, t.consigne, t.get("batch", 16))
+        gen.liberer()
+        ok = [p == int(y) for p, y in zip(pred, test[d.colonne_label])]
+        temoin = {"generaliste": {**preuve.taux(ok), "modele": t.nom, "reponses_valides": round(sum(p is not None for p in pred) / len(pred), 4)},
+                  "fine_tune_moins_generaliste": preuve.difference_appariee(ok, apres_taux["succes"])}
     rapport.enregistrer(cfg, sonde_lineaire=base_sonde, avant={**avant_taux, "perte": round(avant["eval_loss"], 4)},
-                        apres={**preuve.taux(dernier["succes"]), "perte": round(apres["eval_loss"], 4)})
+                        apres=apres_taux, **temoin)
 
 
 if __name__ == "__main__":

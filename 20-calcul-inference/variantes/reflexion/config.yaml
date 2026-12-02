@@ -1,0 +1,28 @@
+# Réflexion contre vote, à coût égal — poste local (GPU 12 Go, vLLM)
+# Gemma 4 E4B en 4 bits (version QAT pour vLLM) : la réflexion s'active par le gabarit de conversation.
+modele: google/gemma-4-E4B-it-qat-w4a16-ct
+vllm:
+  python: .venv-vllm/bin/python
+  max_model_len: 8192
+  gpu_memory_utilization: 0.85
+  options_llm: {limit_mm_per_prompt: {image: 0, audio: 0}}   # texte seul : pas de mémoire réservée aux images et au son
+
+donnees: {source: gsm8k}
+consigne: "Solve the problem, then end with a line of the form 'Answer: <number>'."
+
+evaluation:
+  n: 500                          # mêmes problèmes que l'exemple (graine des données fixe)
+  max_new_tokens: 1024            # sans réflexion
+  max_new_tokens_reflexion: 6144
+
+echantillonnage: {temperature: 1.0, top_p: 0.95, top_k: 64}   # réglages recommandés par Google pour Gemma 4
+n_echantillons: 16
+
+# Critère, fixé avant la mesure : réflexion − glouton net au-dessus de 0. L'écart réflexion − vote à tokens égaux est
+# rapporté avec son intervalle, quel qu'en soit le sens : c'est la réponse à la question « où dépenser le calcul ».
+critere: {}
+
+quick:
+  modele: google/gemma-4-E2B-it-qat-w4a16-ct
+  evaluation: {n: 4, max_new_tokens: 128, max_new_tokens_reflexion: 512}
+  n_echantillons: 2

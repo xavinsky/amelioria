@@ -1,13 +1,15 @@
 """Fusion de deux compétences d'une même base, sans réentraîner.
 
-Deux spécialistes sont fine-tunés à partir du même modèle (routage de messages bancaires, raisonnement sur des
-problèmes de mathématiques, sur les solutions justes d'un modèle plus fort de la même famille), puis fusionnés par plusieurs méthodes (linéaire, arithmétique des tâches, TIES, DARE-TIES).
-Chaque compétence est mesurée sur son propre test, pour la base, chaque spécialiste et chaque fusion, sur les mêmes
-questions : l'écart apparié dit ce que la fusion garde de chaque spécialiste et ce qu'elle ajoute à la base.
-Étapes : base -> spécialistes (entraînement) -> fusions -> mesures -> rapport.
+Deux spécialistes sont fine-tunés à partir du même modèle (routage de messages bancaires, extraction des entités
+nommées d'une phrase), puis fusionnés par plusieurs méthodes (linéaire, arithmétique des tâches, TIES, DARE-TIES).
+Chaque compétence est mesurée sur son propre test, pour la base, chaque spécialiste, chaque fusion et le témoin
+multitâche (un fine-tune sur les deux jeux mêlés), sur les mêmes questions : l'écart apparié dit ce que la fusion
+garde de chaque spécialiste et ce qu'elle ajoute à la base.
+Étapes : base -> spécialistes et témoin (entraînement) -> fusions -> mesures -> critère -> rapport.
 """
 
 import pathlib
+import random
 import sys
 
 sys.path.insert(0, str(next(p for p in pathlib.Path(__file__).resolve().parents if (p / "commun").is_dir())))
@@ -42,53 +44,23 @@ def mesurer_dossier(cfg, tok, dossier, tests) -> dict:
     return res
 
 
-def solutions_enseignant(cfg, comp, train: list[dict]) -> list[dict]:
-    """Remplace les réponses d'entraînement par celles d'un modèle plus fort, en ne gardant que les justes.
-
-    Les solutions écrites par les auteurs de GSM8K sont courtes : le spécialiste qui les imite apprend le format
-    « Answer: N » sans mieux raisonner. Celles d'un enseignant de la même famille le font progresser (SIGN06).
-    Les solutions sont gardées dans un cache commun aux graines, indexé par question.
-    """
-    import json
-
-    e = comp.enseignant
-    cache = pathlib.Path(e.get("cache") or pathlib.Path(cfg.sortie) / f"solutions-enseignant-{comp.nom}.json")
-    connues = json.loads(cache.read_text()) if cache.exists() else {}
-    manquantes = [q for q in train if q["question"] not in connues]
-    if manquantes:
-        model, tok_ens = modeles.charger_llm(e.nom)
-        sorties = modeles.generer(model, tok_ens, [modeles.prompt_texte(tok_ens, q["question"], evaluation.systeme(comp))
-                                                   for q in manquantes], max_new_tokens=e.max_new_tokens, batch=e.batch)
-        for q, s in zip(manquantes, sorties):
-            juste = not e.get("filtrer", True) or evaluation.correct(s, q["cible"], comp.evaluation.mode)
-            connues[q["question"]] = s.strip() if juste else None
-        del model
-        torch.cuda.empty_cache()
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps(connues, ensure_ascii=False))
-    gardees = [{**q, "reponse": connues[q["question"]]} for q in train if connues.get(q["question"])]
-    print(f"[enseignant] {comp.nom} : {len(gardees)}/{len(train)} solutions de {e.nom} gardées")
-    if not gardees:
-        raise ValueError(f"aucune solution juste de l'enseignant {e.nom} : enseignant trop faible ou enseignant.filtrer=false")
-    return gardees
+def exemples(cfg, tok, comp) -> list[dict]:
+    """Exemples d'entraînement d'une compétence, chacun avec son message système ; sous-ensemble propre à la graine."""
+    d = config.Cfg.envelopper({**comp.donnees.en_dict(), "graine": cfg.graine})
+    return entrainement.exemples_sft(tok, donnees.charger_qa(d, "train"), evaluation.systeme(comp))
 
 
-def entrainer_specialiste(cfg, tok, comp) -> str:
-    """Fine-tune complet de la base sur une compétence ; relit le modèle déjà entraîné avec la même configuration."""
-    dossier = pathlib.Path(cfg.sortie) / f"specialiste-{comp.nom}"
+def entrainer(cfg, tok, nom: str, ex: list[dict], e) -> str:
+    """Fine-tune complet de la base ; relit le modèle déjà entraîné avec la même configuration."""
+    dossier = pathlib.Path(cfg.sortie) / nom
     marque = dossier / "empreinte"
     if marque.exists() and marque.read_text().strip() == reprise.EMPREINTE:
-        print(f"[reprise] spécialiste « {comp.nom} » relu")
+        print(f"[reprise] {nom} relu")
         return str(dossier)
-    d = config.Cfg.envelopper({**comp.donnees.en_dict(), "graine": cfg.graine})   # sous-ensemble d'entraînement propre à la graine
-    train = donnees.charger_qa(d, "train")
-    if comp.get("enseignant"):
-        train = solutions_enseignant(cfg, comp, train)
     model, _ = modeles.charger_llm(cfg.base.nom, "float32")
-    trainer = entrainement.sft(model, tok, entrainement.exemples_sft(tok, train, evaluation.systeme(comp)), comp.entrainement,
-                               str(dossier / "trainer"), max_length=comp.entrainement.max_length)
+    trainer = entrainement.sft(model, tok, ex, e, str(dossier / "trainer"), max_length=e.max_length)
     modeles.sauvegarder(trainer.model, tok, dossier)
-    print(f"[specialiste] {comp.nom} : {len(train)} exemples, {trainer.mesures}")
+    print(f"[{nom}] {len(ex)} exemples, {trainer.mesures}")
     del trainer, model
     torch.cuda.empty_cache()
     if reprise.EMPREINTE:
@@ -101,18 +73,46 @@ def etat(chemin) -> dict:
     return {k: v.detach() for k, v in m.state_dict().items()}
 
 
+def critere(cfg, resultats) -> dict:
+    """Le critère fixé dans la config, appliqué à la fusion désignée : gain net sur la base et non-infériorité au
+    spécialiste (borne basse de fusion − spécialiste ≥ −marge × gain du spécialiste), pour chaque compétence."""
+    c = cfg.critere
+    fus, base, marge = resultats[f"fusion_{c.fusion}"], resultats["base"], c.marge
+    detail = {}
+    for comp in cfg.competences:
+        spe = resultats[f"specialiste_{comp.nom}"][comp.nom]
+        gain = spe["exactitude"] - base[comp.nom]["exactitude"]
+        sur_base = preuve.difference_appariee(base[comp.nom]["succes"], fus[comp.nom]["succes"])
+        sur_spe = preuve.difference_appariee(spe["succes"], fus[comp.nom]["succes"])
+        detail[comp.nom] = {"gain_specialiste": round(gain, 4), "fusion_moins_base": sur_base, "fusion_moins_specialiste": sur_spe,
+                            "seuil": round(-marge * gain, 4),
+                            "atteint": int(gain > 0 and sur_base["ic95"][0] > 0 and sur_spe["ic95"][0] >= -marge * gain)}
+    print(f"[critère] {c.fusion}, marge {marge:.0%} : " + " ; ".join(
+        f"{n} : fusion − spécialiste {d['fusion_moins_specialiste']['difference']:+.3f} (borne basse "
+        f"{d['fusion_moins_specialiste']['ic95'][0]:+.3f}, seuil {d['seuil']:+.3f}) -> {'atteint' if d['atteint'] else 'non atteint'}"
+        for n, d in detail.items()))
+    return {"fusion": c.fusion, "marge": marge, **detail, "atteint": int(all(d["atteint"] for d in detail.values()))}
+
+
 def main():
     cfg = config.charger(__file__)
     tok = modeles.charger_tokenizer(cfg.base.nom)
-    n_problemes = cfg.evaluation.get("n_problemes")   # raisonnement : plus de problèmes de test que `competences[].evaluation.n` (intervalles plus étroits)
-    tests = {c.nom: donnees.charger_qa(c.donnees, "test", n_problemes if n_problemes and c.evaluation.mode == "nombre" else c.evaluation.n)
-             for c in cfg.competences}   # mêmes questions pour tous les modèles
+    tests = {c.nom: donnees.charger_qa(c.donnees, "test", c.evaluation.n) for c in cfg.competences}   # mêmes questions pour tous les modèles
     resultats = {"base": reprise.etape("mesure-base", lambda: mesurer_dossier(cfg, tok, cfg.base.nom, tests))}
 
-    chemins = {}
+    chemins, tous = {}, []
     for comp in cfg.competences:
-        chemins[comp.nom] = entrainer_specialiste(cfg, tok, comp)
+        ex = exemples(cfg, tok, comp)
+        tous += ex
+        chemins[comp.nom] = entrainer(cfg, tok, f"specialiste-{comp.nom}", ex, comp.entrainement)
         resultats[f"specialiste_{comp.nom}"] = reprise.etape(f"mesure-{comp.nom}", lambda c=comp: mesurer_dossier(cfg, tok, chemins[c.nom], tests))
+
+    if cfg.get("temoin_multitache"):
+        random.Random(cfg.graine).shuffle(tous)
+        e = cfg.competences[0].entrainement
+        e = config.Cfg.envelopper({**e.en_dict(), "max_length": max(c.entrainement.max_length for c in cfg.competences)})
+        chemin = entrainer(cfg, tok, "temoin-multitache", tous, e)
+        resultats["temoin_multitache"] = reprise.etape("mesure-multitache", lambda: mesurer_dossier(cfg, tok, chemin, tests))
 
     etat_base = etat(cfg.base.nom)
     etats = [etat(chemins[c.nom]) for c in cfg.competences]
@@ -137,7 +137,7 @@ def main():
     base = resultats["base"]
     conservation, ecarts = {}, {}
     for nom, res in resultats.items():
-        if not nom.startswith("fusion_"):
+        if not (nom.startswith("fusion_") or nom == "temoin_multitache"):
             continue
         for comp in cfg.competences:
             spe = resultats[f"specialiste_{comp.nom}"][comp.nom]
@@ -145,7 +145,9 @@ def main():
             conservation.setdefault(nom, {})[comp.nom] = round((res[comp.nom]["exactitude"] - base[comp.nom]["exactitude"]) / gain_spe, 4) if gain_spe else None
             ecarts.setdefault(nom, {})[comp.nom] = preuve.difference_appariee(spe["succes"], res[comp.nom]["succes"])
 
-    rapport.enregistrer(cfg, **resultats, conservation_du_gain_du_specialiste=conservation, fusion_moins_specialiste=ecarts)
+    verdict = critere(cfg, resultats) if cfg.get("critere") and f"fusion_{cfg.critere.fusion}" in resultats else None
+    rapport.enregistrer(cfg, **resultats, conservation_du_gain_du_specialiste=conservation, ecart_au_specialiste=ecarts,
+                        **({"critere": verdict} if verdict else {}))
 
 
 if __name__ == "__main__":

@@ -6,6 +6,8 @@ faux), sur le texte normalisé par le normaliseur anglais de Whisper quand la la
 segments (bootstrap apparié). `non_regression` : un autre jeu de parole, qui ne doit pas se dégrader.
 `decodage` : décodage de Whisper par OpenAI, appliqué avant et après ; une transcription trop répétitive
 (taux de compression) ou trop peu probable est refaite à température plus haute.
+`temoin_generaliste` : un modèle généraliste multimodal (Gemma 4) transcrit les mêmes segments sans entraînement
+(commun/generaliste.py), mesuré avec le même normaliseur.
 """
 
 import pathlib
@@ -148,7 +150,21 @@ def main():
     if cfg.get("sauvegarder", True):
         trainer.save_model(f"{cfg.sortie}/modele")
         processeur.save_pretrained(f"{cfg.sortie}/modele")
-    rapport.enregistrer(cfg, avant=avant, apres=apres, wer_apres_moins_avant=ecart_wer(avant, apres))
+    temoin = {}
+    t = cfg.get("temoin_generaliste") or {}
+    if t.get("activer"):
+        del trainer, model
+        torch.cuda.empty_cache()
+        from commun.generaliste import Generaliste
+
+        gen = Generaliste(t.nom, t.get("quantification", "4bit"))
+        hyps = gen.transcrire([a["array"] for a in test[d.colonne_audio]], t.consigne, t.get("batch", 8))
+        gen.liberer()
+        erreurs, longueurs = erreurs_par_segment(test[d.colonne_texte], hyps, normaliseur)
+        generaliste = {"wer": round(sum(erreurs) / max(sum(longueurs), 1), 4), "erreurs": erreurs, "longueurs": longueurs,
+                       "modele": t.nom, "exemples": [{"reference": r, "transcription": h} for r, h in list(zip(test[d.colonne_texte], hyps))[:3]]}
+        temoin = {"generaliste": generaliste, "wer_apres_moins_generaliste": ecart_wer(generaliste, apres)}
+    rapport.enregistrer(cfg, avant=avant, apres=apres, wer_apres_moins_avant=ecart_wer(avant, apres), **temoin)
 
 
 if __name__ == "__main__":

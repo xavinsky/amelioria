@@ -1,0 +1,75 @@
+# Extension de contexte 2k -> 16k par PoSE — poste local (GPU 12 Go)
+# À ×8, la mise à l'échelle YaRN seule ne suffit plus (papier YaRN : elle tient à ×2 ou ×4). L'entraînement se fait
+# sur des blocs de 2 048 tokens aux positions espacées, qui couvrent les 16 384 positions sans en payer la mémoire.
+modele:
+  nom: HuggingFaceTB/SmolLM-360M    # contexte d'origine 2 048
+  dtype: auto
+
+contexte:
+  methode: yarn
+  facteur: 8                        # 2 048 -> 16 384
+  facteur_theta: 16
+  original: null
+
+donnees:
+  n_textes: 20000                   # paragraphes wikitext (tout le split train ou presque)
+
+pose:
+  activer: true                     # PoSE contre témoin aux positions consécutives, mêmes blocs, mêmes pas
+
+entrainement:
+  longueur: 2048                    # longueur des blocs, celle de la fenêtre d'origine
+  max_steps: 200
+  batch: 4
+  accumulation: 4
+  lr: 2.0e-5
+  warmup: 20
+  scheduler: constant_with_warmup
+  gradient_checkpointing: true
+  logging_steps: 10
+
+recuperation:
+  activer: false
+
+evaluation:
+  longueurs: [2048, 8192, 15000]    # clé cachée dans une phrase répétée
+  n_cles: 10
+  longueurs_dures: [2048, 8192, 15000]   # clé cachée dans du texte varié, jamais entraîné
+  n_dur: 100
+  n_cles_multi: 0                   # pas de tâche multi-clés : le critère porte sur la clé unique
+  longueur_ppl: 8192
+  n_ppl: 4
+
+# Critère, fixé avant la mesure : clé cachée dans du texte varié à `longueur` tokens, PoSE − échelle seule et
+# PoSE − témoin nets au-dessus de 0 ; à `longueur_courte`, PoSE ne perd pas plus de `marge_court` sur l'origine.
+critere:
+  longueur: 15000
+  longueur_courte: 2048
+  marge_court: 0.02
+
+sauvegarder: false
+
+quick:
+  modele:
+    nom: HuggingFaceTB/SmolLM-135M
+  contexte:
+    facteur: 2
+  donnees:
+    n_textes: 300
+  entrainement:
+    longueur: 512
+    max_steps: 2
+    batch: 2
+    accumulation: 1
+    gradient_checkpointing: false
+  evaluation:
+    longueurs: [512, 2800]
+    n_cles: 2
+    longueurs_dures: [512, 2800]
+    n_dur: 2
+    longueur_ppl: 1024
+    n_ppl: 1
+  critere:
+    longueur: 2800
+    longueur_courte: 512
+    marge_court: 0.02

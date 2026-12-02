@@ -21,6 +21,13 @@ entrainement:
   autres:
     dataloader_num_workers: 4
 
+# Témoin sans entraînement : un modèle généraliste multimodal classe les mêmes images de test, en zéro-shot.
+temoin_generaliste:
+  activer: false
+  nom: google/gemma-4-E4B-it             # 4 bits (NF4) : environ 6 Go sur la carte
+  consigne: "This is a satellite image. Which type of land cover does it show? Answer with exactly one of these classes, and nothing else: {classes}."
+  batch: 16
+
 sauvegarder: false
 
 quick:
@@ -35,3 +42,6 @@ quick:
     autres:
       dataloader_num_workers: 0
   sauvegarder: false
+  temoin_generaliste:
+    nom: google/gemma-4-E2B-it
+    batch: 4

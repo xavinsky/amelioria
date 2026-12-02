@@ -19,30 +19,11 @@ sys.path.insert(0, str(next(p for p in pathlib.Path(__file__).resolve().parents 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import torch  # noqa: E402
-import torch.nn.functional as F  # noqa: E402
-from transformers import Trainer, TrainingArguments  # noqa: E402
+from transformers import TrainingArguments  # noqa: E402
 
 import cicatrisation  # noqa: E402
 import elagage  # noqa: E402
 from commun import config, donnees, entrainement, evaluation, modeles, rapport, reprise  # noqa: E402
-
-
-class TrainerDistillation(Trainer):
-    """Cicatrisation par distillation : KL entre le modèle élagué et l'original sur du texte brut (recette Minitron)."""
-
-    def __init__(self, *a, enseignant, **kw):
-        super().__init__(*a, **kw)
-        self.enseignant = enseignant
-
-    def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
-        inputs.pop("labels", None)
-        sortie = model(**inputs)
-        with torch.no_grad():
-            cible = self.enseignant(**inputs).logits
-        V = sortie.logits.size(-1)   # KL moyenne par token (blocs de texte sans padding)
-        perte = F.kl_div(F.log_softmax(sortie.logits.float().view(-1, V), -1), F.log_softmax(cible.float().view(-1, V), -1),
-                         log_target=True, reduction="batchmean")
-        return (perte, sortie) if return_outputs else perte
 
 
 def mesurer(cfg, model, tok, test, textes):
@@ -124,7 +105,7 @@ def main():
         else:
             from transformers import DataCollatorForLanguageModeling
 
-            trainer = TrainerDistillation(model=model, args=TrainingArguments(**entrainement.arguments(c.entrainement, cfg.sortie)),
+            trainer = cicatrisation.TrainerDistillation(model=model, args=TrainingArguments(**entrainement.arguments(c.entrainement, cfg.sortie)),
                                           train_dataset=entrainement.blocs_texte(tok, textes, c.longueur_bloc),
                                           data_collator=DataCollatorForLanguageModeling(tok, mlm=False), enseignant=original,
                                           callbacks=rappels)

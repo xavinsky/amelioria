@@ -1,4 +1,6 @@
 # Fusion de deux compétences — poste local (GPU 12 Go pour les entraînements ; la fusion se fait sur CPU/RAM)
+# Deux compétences que la base maîtrise mal et qu'un spécialiste apprend beaucoup (dépistage : +0,61 et +0,72 sur
+# 1 000 questions) : la part du gain que la fusion garde se mesure alors sans bruit.
 base:
   nom: Qwen/Qwen2.5-0.5B-Instruct
 
@@ -15,21 +17,16 @@ competences:
       systeme: |-
         You route the messages of a bank's customers. Reply with exactly one intent label from this list, and nothing else.
         Intents: {intentions}
-  - nom: raisonnement                  # problèmes de mathématiques rédigés, réponse finale en « Answer: N »
-    donnees: {source: gsm8k, n_train: 3000, n_test: 400, graine: 0}
-    enseignant:                        # solutions rédigées par un modèle plus fort, seules les justes sont gardées
-      nom: Qwen/Qwen2.5-3B-Instruct
-      max_new_tokens: 512
-      batch: 32
-      cache: sorties/08-fusion-modeles--solutions-enseignant-gsm8k.json   # commun aux graines, indexé par question
-    entrainement: {max_length: 768, epochs: 2, batch: 4, accumulation: 4, gradient_checkpointing: true, lr: 1.0e-5,
+  - nom: entites                       # phrase d'un article -> ses entités nommées (personnes, organisations, lieux, divers)
+    donnees: {source: conll2003, n_train: 3000, n_test: 1000, graine: 0}
+    entrainement: {max_length: 640, epochs: 1, batch: 4, accumulation: 4, gradient_checkpointing: true, lr: 1.0e-5,
                    warmup: 0.03, scheduler: cosine, logging_steps: 50}
     evaluation:
-      mode: nombre
-      n: 400
-      max_new_tokens: 384
-      batch: 64
-      systeme: "Solve the problem step by step, then end with a line of the form 'Answer: <number>'."
+      mode: entites
+      n: 1000
+      max_new_tokens: 96
+      batch: 32
+      systeme: "Extract the named entities of the sentence. Reply with one line per entity, in the form 'TYPE: text' with TYPE among PER, ORG, LOC, MISC, in order of appearance, and nothing else."
 
 # Réglages des papiers, fixés avant la mesure : linéaire (moyenne), arithmétique des tâches (somme des deux vecteurs),
 # TIES (20 % des coordonnées par vecteur, signes concordants), DARE-TIES (abandon aléatoire, mise à l'échelle).
@@ -39,9 +36,19 @@ fusions:
   - {methode: ties, densite: 0.2, poids: 1.0}
   - {methode: dare_ties, densite: 0.3, poids: 1.0}
 
+# Témoin : le réentraînement que la fusion évite, un seul fine-tune sur les données des deux compétences mêlées
+# (mêmes exemples, mêmes réglages, autant de pas que les deux spécialistes réunis).
+temoin_multitache: true
+
+# Critère, fixé avant la mesure, sur une seule fusion désignée d'avance (pas la meilleure a posteriori) : pour chaque
+# compétence, la fusion dépasse nettement la base, et elle garde au moins (1 − marge) du gain du spécialiste, avec
+# une borne basse de l'intervalle à 95 % de (fusion − spécialiste) d'au moins −marge × gain du spécialiste.
+critere:
+  fusion: arithmetique_taches
+  marge: 0.10
+
 evaluation:
   n_textes_generaux: 50
-  n_problemes: null                    # ex. 1319 (tout le test de GSM8K) à la place des 400 problèmes du raisonnement
 
 quick:
   base: {nom: HuggingFaceTB/SmolLM2-135M-Instruct}
@@ -55,14 +62,13 @@ quick:
         max_new_tokens: 16
         batch: 8
         systeme: "Reply with exactly one intent label from this list, and nothing else. Intents: {intentions}"
-    - nom: raisonnement
-      donnees: {source: gsm8k, n_train: 32, n_test: 8, graine: 0}
-      enseignant: {nom: HuggingFaceTB/SmolLM2-360M-Instruct, max_new_tokens: 64, batch: 16, filtrer: false}
-      entrainement: {max_length: 512, epochs: 1, batch: 8, accumulation: 1, logging_steps: 10}
+    - nom: entites
+      donnees: {source: conll2003, n_train: 32, n_test: 8, graine: 0}
+      entrainement: {max_length: 256, epochs: 1, batch: 8, accumulation: 1, logging_steps: 10}
       evaluation:
-        mode: nombre
+        mode: entites
         n: 8
         max_new_tokens: 48
         batch: 8
-        systeme: "Solve the problem step by step, then end with a line of the form 'Answer: <number>'."
+        systeme: "Extract the named entities of the sentence, one line 'TYPE: text' per entity."
   evaluation: {n_textes_generaux: 4}

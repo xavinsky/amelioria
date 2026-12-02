@@ -187,24 +187,27 @@ def generer(model, tok, prompts: list[str], max_new_tokens: int = 64, temperatur
 
 
 def generer_vllm(modele: str, prompts: list[str], python: str, max_new_tokens: int = 64, temperature: float = 0.0, n: int = 1,
-                 top_p: float = 1.0, graine: int = 0, texte_brut: bool = True, **reglages):
+                 top_p: float = 1.0, graine: int = 0, texte_brut: bool = True, avec_tokens: bool = False, **reglages):
     """Même contrat que `generer` (list[str] pour n=1, sinon list[list[str]]), par vLLM dans un processus du venv `python`.
 
     `modele` est un nom du Hub ou un dossier de modèle sauvegardé : vLLM recharge les poids, le modèle en mémoire
-    n'est pas utilisé. Chaque suite s'arrête à sa propre fin : en format texte (`texte_brut`), à « \\nQuestion: »."""
+    n'est pas utilisé. Chaque suite s'arrête à sa propre fin : en format texte (`texte_brut`), à « \\nQuestion: ».
+    Avec `avec_tokens`, renvoie aussi le nombre de tokens générés de chaque suite (même forme que les textes)."""
     import json, subprocess, tempfile
 
     with tempfile.TemporaryDirectory() as tmp:
         demande, reponse = f"{tmp}/demande.json", f"{tmp}/reponse.json"
         json.dump(dict(modele=modele, prompts=prompts, max_new_tokens=max_new_tokens, temperature=temperature, top_p=top_p,
-                       n=n, graine=graine, stop=["\nQuestion:"] if texte_brut else None, **reglages),
+                       n=n, graine=graine, stop=["\nQuestion:"] if texte_brut else None, compter_tokens=avec_tokens, **reglages),
                   open(demande, "w", encoding="utf-8"), ensure_ascii=False)
         script = pathlib.Path(__file__).with_name("vllm_generer.py")
         subprocess.run([python, str(script), demande, reponse], check=True)
         sorties = json.load(open(reponse, encoding="utf-8"))
+        tokens = json.load(open(reponse + ".tokens.json")) if avec_tokens else None
     if texte_brut:
         sorties = [[couper_reponse(t) for t in s] for s in sorties]
-    return [s[0] for s in sorties] if n == 1 else sorties
+    forme = (lambda x: [s[0] for s in x]) if n == 1 else (lambda x: x)
+    return (forme(sorties), forme(tokens)) if avec_tokens else forme(sorties)
 
 
 FIN_REPONSE = re.compile(r"Answer:[^\n]*\S[^\n]*\n")
@@ -240,11 +243,16 @@ def logprob_suites(model, tok, prefixes: list[str], suites: list[str]) -> torch.
         ids_pre = tok(pre, add_special_tokens=False)["input_ids"]
         ids_suite = tok(suite, add_special_tokens=False)["input_ids"]
         ids = torch.tensor([ids_pre + ids_suite], device=dev)
-        logits = model(ids).logits[0, :-1].float()
+        # Seules les positions qui prédisent la suite comptent : calculer leurs logits seulement évite, sur un contexte
+        # long, des logits de la taille (longueur × vocabulaire).
+        k = len(ids_suite) + 1
+        try:
+            logits = model(ids, logits_to_keep=k).logits[0, :-1].float()
+        except TypeError:   # modèle sans `logits_to_keep`
+            logits = model(ids).logits[0, -k:-1].float()
         lp = torch.log_softmax(logits, -1)
-        cibles = ids[0, 1:]
-        debut = len(ids_pre) - 1
-        res.append(lp[debut:].gather(-1, cibles[debut:, None]).sum().item())
+        cibles = ids[0, -len(ids_suite):]
+        res.append(lp.gather(-1, cibles[:, None]).sum().item())
     return torch.tensor(res)
 
 

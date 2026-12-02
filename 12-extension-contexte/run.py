@@ -8,6 +8,8 @@ Mesures : clé cachée dans une phrase répétée (test facile), puis deux tâch
 Wikipédia jamais vus à l'entraînement) : une clé cachée (`cle_varie_L`) et plusieurs clés de même format dont il faut
 retrouver celle d'un nom donné (`multi_L`, tâche multi-clés de RULER). Perplexité à 8 192 tokens et à 2 048 tokens (le contexte court ne doit pas se dégrader).
 L'écart apparié entre le modèle entraîné et la mise à l'échelle seule dit ce qu'apporte l'entraînement.
+Avec `pose.activer` (variante `pose`), l'entraînement se fait sur des blocs courts aux positions espacées (PoSE, voir
+pose.py), à côté d'un témoin sur les mêmes blocs aux positions consécutives.
 """
 
 import gc
@@ -22,6 +24,7 @@ import torch
 from transformers import AutoConfig, AutoModelForCausalLM
 
 from commun import config, donnees, entrainement, evaluation, modeles, preuve, rapport
+import pose  # noqa: E402
 import recuperation  # noqa: E402
 from recuperation import remplissage_varie  # noqa: E402
 
@@ -85,8 +88,8 @@ def prompt_multi_cles(tok, pool, longueur: int, graine: int, n_cles: int) -> tup
 
 @torch.no_grad()
 def mesurer_dur(model, tok, cfg, pool, graine0: int) -> dict:
-    """Sur du texte varié : une clé cachée (choix parmi 10 candidats), puis plusieurs clés de même format dont il faut
-    retrouver la bonne (choix parmi les clés présentes dans le contexte)."""
+    """Sur du texte varié : une clé cachée (choix parmi 10 candidats), puis, avec `evaluation.n_cles_multi`, plusieurs
+    clés de même format dont il faut retrouver la bonne (choix parmi les clés présentes dans le contexte)."""
     res = {}
     for L in cfg.evaluation.longueurs_dures:
         ok1, ok2 = [], []
@@ -95,10 +98,12 @@ def mesurer_dur(model, tok, cfg, pool, graine0: int) -> dict:
             rng = random.Random(5000 + graine0 + g)
             cands = [cle] + [str(rng.randint(10000, 99999)) for _ in range(9)]
             ok1.append(int(modeles.logprob_suites(model, tok, [prompt] * 10, [" " + c for c in cands]).argmax()) == 0)
-            prompt, cands = prompt_multi_cles(tok, pool, L, graine0 + g, cfg.evaluation.n_cles_multi)
-            ok2.append(int(modeles.logprob_suites(model, tok, [prompt] * len(cands), [" " + c for c in cands]).argmax()) == 0)
+            if cfg.evaluation.get("n_cles_multi"):
+                prompt, cands = prompt_multi_cles(tok, pool, L, graine0 + g, cfg.evaluation.n_cles_multi)
+                ok2.append(int(modeles.logprob_suites(model, tok, [prompt] * len(cands), [" " + c for c in cands]).argmax()) == 0)
         res[f"cle_varie_{L}"] = preuve.taux(ok1, "taux")
-        res[f"multi_{L}"] = preuve.taux(ok2, "taux")
+        if ok2:
+            res[f"multi_{L}"] = preuve.taux(ok2, "taux")
     return res
 
 
@@ -125,8 +130,8 @@ def mesurer(model, tok, cfg, longs, pool=None):
     return res
 
 
-def main():
-    cfg = config.charger(__file__)
+def main(fichier=__file__):
+    cfg = config.charger(fichier)   # une variante passe son propre fichier : son dossier porte sa config
     c = cfg.contexte
     tok = modeles.charger_tokenizer(cfg.modele.nom)
     dtype = modeles.dtype_calcul() if cfg.modele.get("dtype", "auto") == "auto" else getattr(torch, cfg.modele.dtype)
@@ -147,6 +152,28 @@ def main():
 
     model = nouveau_modele()
     res["echelle_seule"] = mesurer(model, tok, cfg, longs, pool)
+
+    if cfg.get("pose", {}).get("activer"):
+        # PoSE : deux entraînements de même taille sur des blocs courts, avec et sans positions espacées (témoin).
+        del model
+        gc.collect()
+        torch.cuda.empty_cache()
+        for nom, espacer in (("apres_pose", True), ("apres_temoin_court", False)):
+            jeu = pose.jeu_entrainement(tok, textes, cfg.entrainement.longueur, conf.max_position_embeddings, cfg.graine, espacer)
+            trainer = pose.entrainer(nouveau_modele(), jeu, cfg.entrainement, f"{cfg.sortie}/{nom}")
+            res[nom] = mesurer(trainer.model, tok, cfg, longs, pool)
+            del trainer
+            gc.collect()
+            torch.cuda.empty_cache()
+        for nom, (a, b) in {"pose_moins_echelle": ("echelle_seule", "apres_pose"),
+                            "pose_moins_temoin": ("apres_temoin_court", "apres_pose"),
+                            "pose_moins_origine": ("origine", "apres_pose")}.items():
+            res[nom] = {k: preuve.difference_appariee(res[a][k]["succes"], res[b][k]["succes"])
+                        for k in res[b] if isinstance(res[b][k], dict) and "succes" in res[b][k]}
+        if cfg.get("critere"):
+            res["critere"] = pose.critere(cfg.critere, res)
+        rapport.enregistrer(cfg, **res)
+        return
 
     if cfg.entrainement.max_steps == 0:   # mise à l'échelle seule (ex. NTK dynamique), sans entraînement
         if cfg.get("sauvegarder", True):

@@ -527,6 +527,11 @@ exemples:
     piste: "Aucune piste automatique : à investiguer (modèle plus grand que SmolLM-360M, tâche mesurée, ou signal d'entraînement beaucoup plus fort)."
     prerequis: {gpu: requis}
 
+  - chemin: 12-extension-contexte/variantes/pose
+    statut: pret-a-tester
+    fait: "Fait passer SmolLM-360M de 2 048 à 16 384 tokens de contexte par YaRN (×8) et un entraînement PoSE sur des blocs de 2 048 tokens aux positions espacées, contre un témoin sur les mêmes blocs aux positions consécutives, 3 graines."
+    prerequis: {gpu: requis}
+
   - chemin: 13-extension-vocabulaire
     statut: demontre
     tentatives: 2
@@ -564,6 +569,11 @@ exemples:
     resultat: "Q4_K_M : 940 Mo ; perplexité 13,9 → 14,5"
     prerequis: {gpu: facultatif, outils: [llamacpp]}
 
+  - chemin: 15-quantification/variantes/qat
+    statut: pret-a-tester
+    fait: "Applique la même quantification 4 bits q4_0 (celle de llama.cpp) à Gemma 4 E2B d'origine et à sa version préparée par l'entraînement (QAT) publiée par Google ; compare les deux modèles 4 bits en perte par token et sur GSM8K, appariés."
+    prerequis: {gpu: requis}
+
   - chemin: 16-elagage
     statut: non-prouve
     tentatives: 1
@@ -582,6 +592,10 @@ exemples:
     resultat: "GSM8K (n = 250), Wanda 50 % sans cicatrisation : 12 % de l'exactitude conservée à 0,5B (0,432 → 0,052), 29 % à 1,5B (0,640 → 0,188), 87 % à 7B (0,824 → 0,720) ; 2:4 : 2 %, 3 % et 61 %"
     reserve: "une exécution ; sans cicatrisation, la perte sur le raisonnement reste nette, et forte avec 2:4, le seul motif qui accélère"
     piste: "Même protocole à 0,5B, 1,5B et 3B avec cicatrisation par LoRA non fusionné (FORM16-o2)."
+    prerequis: {gpu: requis}
+  - chemin: 16-elagage/variantes/specialiste
+    statut: pret-a-tester
+    fait: "Élague un spécialiste du routage de messages bancaires (Qwen2.5-0.5B-Instruct fine-tuné sur banking77) par réduction de largeur, retrait de couches, Wanda et 2:4, puis le cicatrise par distillation depuis lui-même sur des messages de la tâche, 3 graines."
     prerequis: {gpu: requis}
 
   - chemin: 17-optimisation-prompt
@@ -619,3 +633,13 @@ exemples:
     resultat: "GSM8K (n = 500) : glouton 0,684 ; vote majoritaire sur 16 réponses 0,795 ± 0,003 (+0,111 apparié, net sur chaque graine) pour 16 fois plus de générations ; meilleure réponse par récompense 0,767 ; borne oracle 0,923"
     reserve: "coût linéaire (×16) ; une seule réponse échantillonnée (0,591) est moins bonne que le glouton, il en faut environ 4 pour le rattraper ; le départage par vraisemblance (+0,004) et l'auto-correction (+0,008) ne se distinguent pas du glouton"
     prerequis: {gpu: conseille, api: true}
+
+  - chemin: 20-calcul-inference/variantes/speculatif
+    statut: pret-a-tester
+    fait: "Accélère Qwen2.5-3B-Instruct par décodage spéculatif avec Qwen2.5-0.5B-Instruct, à sortie identique ; après un fine-tuning de la cible, réaligne l'assistant par distillation sur ses sorties, contre un témoin entraîné sur les solutions humaines, 3 graines."
+    prerequis: {gpu: requis}
+
+  - chemin: 20-calcul-inference/variantes/reflexion
+    statut: pret-a-tester
+    fait: "Compare, sur GSM8K, la réflexion de Gemma 4 E4B (4 bits, vLLM) au glouton et au vote sur plusieurs réponses courtes au même coût en tokens, 3 graines."
+    prerequis: {gpu: requis}

@@ -1,0 +1,36 @@
+# Quantification préparée par l'entraînement (QAT) contre quantification après entraînement — poste local (GPU 12 Go)
+# Deux versions du même modèle publiées par Google : l'original, et celle dont l'entraînement a préparé les poids au
+# format 4 bits q4_0 (poids encore en bf16). La même quantification q4_0 est appliquée aux deux : l'écart entre les deux
+# modèles 4 bits isole l'effet de l'entraînement préparé pour la quantification.
+modeles:
+  original: google/gemma-4-E2B-it
+  qat: google/gemma-4-E2B-it-qat-q4_0-unquantized
+
+table_par_couche_sur_cpu: true      # embeddings par couche (PLE, environ 2,3 milliards de paramètres) gardés en RAM :
+                                    # simple lecture de lignes, ils ne coûtent pas de calcul et libèrent 4,7 Go de carte
+
+donnees:
+  source: gsm8k
+
+evaluation:
+  mode: nombre
+  n: 250
+  max_new_tokens: 512
+  batch: 32
+  systeme: "Solve the problem step by step, then end with a line of the form 'Answer: <number>'."
+  n_textes: 100                     # perplexité par texte (wikitext, split test), appariée entre les modèles
+  longueur: 512
+
+# Critère, fixé avant la mesure, sur les deux modèles 4 bits : perte par token du QAT nettement plus basse que celle de
+# l'original quantifié (intervalle à 95 % de l'écart apparié par texte sous 0), et exactitude GSM8K du QAT au moins
+# égale (borne basse de l'écart apparié QAT − original ≥ −marge_gsm8k).
+critere:
+  marge_gsm8k: 0.02
+
+quick:
+  evaluation:
+    n: 4
+    max_new_tokens: 48
+    batch: 4
+    n_textes: 4
+    longueur: 128

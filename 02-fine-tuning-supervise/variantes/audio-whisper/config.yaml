@@ -35,6 +35,13 @@ entrainement:
   gradient_checkpointing: true
   logging_steps: 25
 
+# Témoin sans entraînement : un modèle généraliste multimodal transcrit les mêmes segments de test.
+temoin_generaliste:
+  activer: false
+  nom: google/gemma-4-E4B-it          # 4 bits (NF4) ; audio par son encodeur Conformer
+  consigne: "Transcribe this audio verbatim, in English. Output only the transcription."
+  batch: 8
+
 sauvegarder: false
 
 quick:
@@ -58,3 +65,6 @@ quick:
     batch: 8
     gradient_checkpointing: false
   sauvegarder: false
+  temoin_generaliste:
+    nom: google/gemma-4-E2B-it
+    batch: 4
