@@ -140,6 +140,10 @@ Dépendances selon la méthode : `bitsandbytes` (bnb), `torchao` (torchao, qat),
 
 Q8_0 divise la taille par 2 sans perte mesurable ; Q4_K_M la divise par 3 pour +4 % de perplexité, le compromis habituel ; en dessous de 4 bits, la perte devient nette (+15 % en IQ3_M). Réserve : la perplexité résume mal certaines pertes (raisonnement, suivi de consignes) ; avant de déployer un format, mesurer aussi la tâche visée.
 
+### Variante QAT : quantification préparée par l'entraînement
+
+[`variantes/qat`](variantes/qat) (prête à tester) compare deux versions de Gemma 4 E2B publiées par Google : l'original et la version dont l'entraînement a simulé le format 4 bits q4_0 (« QAT », poids encore en bf16). Le même quantificateur q4_0 (celui de llama.cpp : blocs de 32 poids, une échelle par bloc, reproduit en PyTorch) est appliqué aux couches linéaires du décodeur des deux : à format et taille identiques, l'écart entre les deux modèles 4 bits isole l'effet du QAT. Chaque version est aussi mesurée en bf16, pour séparer la perte due à la quantification de l'écart de départ. Mesures appariées : perte par token sur 100 textes Wikipédia, GSM8K (250 problèmes). La table d'embeddings par couche de Gemma (environ 2,3 milliards de paramètres, simple lecture de lignes) reste en RAM pour tenir sur 12 Go. Critère fixé avant la mesure : perte par token du QAT nettement plus basse, GSM8K sans perte de plus de 0,02.
+
 ## Paramètres principaux (`config.yaml`)
 
 | Clé | Rôle |

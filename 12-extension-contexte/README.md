@@ -161,6 +161,10 @@ python run.py --set contexte.methode=dynamic --set entrainement.max_steps=0    #
 python run.py --set contexte.methode=abf --set contexte.facteur_theta=20
 ```
 
+### Variante PoSE : passer à ×8, là où la mise à l'échelle seule ne suffit plus
+
+[`variantes/pose`](variantes/pose) (prête à tester) porte SmolLM-360M de 2 048 à 16 384 tokens (YaRN ×8). L'entraînement suit PoSE (`pose.py`) : chaque bloc de 2 048 tokens est coupé en deux morceaux, le second décalé d'un saut tiré au hasard, pour que les positions vues couvrent toute la fenêtre avec la mémoire d'un bloc court. Le témoin lit les mêmes blocs, le même nombre de pas, aux positions consécutives. Mesure : clé cachée dans du texte varié à 2 048, 8 192 et 15 000 tokens (n = 100), 3 graines. Critère fixé avant la mesure (section `critere`) : à 15 000 tokens, PoSE nettement au-dessus de YaRN seul et du témoin ; à 2 048 tokens, pas plus de 0,02 de perte sur l'origine. Un dépistage (`--set pose.activer=false --set entrainement.max_steps=0`) vérifie d'abord que YaRN seul décroche à ×8 : sinon, l'entraînement n'a pas de marge à montrer.
+
 ## Paramètres principaux (`config.yaml`)
 
 | Clé | Rôle |

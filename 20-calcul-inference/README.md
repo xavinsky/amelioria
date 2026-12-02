@@ -135,6 +135,16 @@ python run.py --set modele_recompense=sorties/05-rl-en-ligne--variantes--modele-
 python run.py --set modele.api_base=http://localhost:8000/v1 --set modele.nom=Qwen/Qwen2.5-7B-Instruct --set "strategies=[vote_majoritaire, auto_correction]"
 ```
 
+## Variantes
+
+### Décodage spéculatif : aller plus vite sans changer les réponses
+
+[`variantes/speculatif`](variantes/speculatif) (prête à tester) : Qwen2.5-0.5B-Instruct propose des tokens, Qwen2.5-3B-Instruct les vérifie en une passe et garde ceux qu'il aurait choisis (`assistant_model` de transformers) ; en glouton, la sortie est celle de la cible seule. Mesures prompt par prompt sur 60 problèmes GSM8K : temps par token, tokens acceptés par passe de la cible, part des sorties identiques. Après un fine-tuning de la cible (LoRA fusionné sur les solutions humaines, au style très court), l'assistant d'origine ne prédit plus ses tokens ; il est réaligné par distillation sur les sorties de la cible fine-tunée (DistillSpec), contre un témoin entraîné sur les solutions humaines des mêmes questions ; 3 graines. Critère fixé avant la mesure (section `critere`) : accélération nette avec au moins 95 % de sorties identiques et sans écart d'exactitude ; après réalignement, tokens par passe nettement au-dessus de l'assistant d'origine et du témoin. C'est le principe des assistants MTP de Gemma 4.
+
+### Réflexion contre vote, à coût égal
+
+[`variantes/reflexion`](variantes/reflexion) (prête à tester) : Gemma 4 E4B en 4 bits (vLLM, venv `.venv-vllm`) peut réfléchir avant de répondre. Sur les 500 problèmes GSM8K de l'exemple : glouton sans réflexion, réflexion activée, et vote sur autant de réponses courtes qu'il en faut pour égaler les tokens de la réflexion ; 3 graines. Critère fixé avant la mesure : réflexion − glouton net ; l'écart réflexion − vote à coût égal est rapporté quel qu'en soit le sens : il dit où dépenser un budget de calcul à l'inférence.
+
 ## Paramètres principaux (`config.yaml`)
 
 | Clé | Rôle |

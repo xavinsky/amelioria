@@ -189,6 +189,7 @@ Papiers de recherche des techniques du dépôt, rangés par dossier. Les identif
 | **Position Interpolation** | Chen et al., *Extending Context Window of Large Language Models via Positional Interpolation* (2023) | [2306.15595](https://arxiv.org/abs/2306.15595) | Compresser les positions pour rester dans la plage vue à l'entraînement |
 | **NTK-aware RoPE** | bloc97, *NTK-Aware Scaled RoPE* (post r/LocalLLaMA, 2023) | formalisé dans YaRN | Augmenter la base de RoPE plutôt que compresser les positions |
 | **YaRN** | Peng et al., *YaRN: Efficient Context Window Extension of Large Language Models* (2023) | [2309.00071](https://arxiv.org/abs/2309.00071) | Interpolation par bande de fréquence + correction de température |
+| **PoSE** | Zhu et al., *PoSE: Efficient Context Window Extension of LLMs via Positional Skip-wise Training* (2023) | [2309.10400](https://arxiv.org/abs/2309.10400) | Apprendre une fenêtre longue sur des blocs courts aux positions espacées (variante `pose`) |
 | **ABF** | Xiong et al., *Effective Long-Context Scaling of Foundation Models* (2023) | [2309.16039](https://arxiv.org/abs/2309.16039) | Augmenter la base de RoPE et pré-entraîner sur du long |
 | **Code Llama** | Rozière et al., *Code Llama: Open Foundation Models for Code* (2023) | [2308.12950](https://arxiv.org/abs/2308.12950) | Fine-tuning long contexte avec base RoPE augmentée |
 | **LongRoPE** | Ding et al., *LongRoPE: Extending LLM Context Window Beyond 2 Million Tokens* (2024) | [2402.13753](https://arxiv.org/abs/2402.13753) | Facteurs de mise à l'échelle par dimension trouvés par recherche |
@@ -230,6 +231,7 @@ Papiers de recherche des techniques du dépôt, rangés par dossier. Les identif
 | **SmoothQuant** | Xiao et al., *SmoothQuant: Accurate and Efficient Post-Training Quantization for Large Language Models* (2022) | [2211.10438](https://arxiv.org/abs/2211.10438) | Déplacer la difficulté des activations vers les poids (W8A8) |
 | **FP8** | Micikevicius et al., *FP8 Formats for Deep Learning* (2022) | [2209.05433](https://arxiv.org/abs/2209.05433) | Formats flottants 8 bits pour l'entraînement et l'inférence |
 | **LLM-QAT** | Liu et al., *LLM-QAT: Data-Free Quantization Aware Training for Large Language Models* (2023) | [2305.17888](https://arxiv.org/abs/2305.17888) | Quantification pendant l'entraînement pour les LLM |
+| **Gemma 4 QAT** | Google, checkpoints `gemma-4-*-it-qat-q4_0-unquantized` (2026) | [Hugging Face](https://huggingface.co/google) | Poids préparés pour q4_0 publiés en bf16, comparés à l'original (variante `qat`) |
 | **torchao QAT** | PyTorch, *Quantization-Aware Training for Large Language Models with PyTorch* (2024) | [billet](https://pytorch.org/blog/quantization-aware-training/) | Recette QAT de torchao utilisée par l'exemple |
 | **k-quants** | Kawrakow, *k-quants* (llama.cpp, 2023) | [PR 1684](https://github.com/ggml-org/llama.cpp/pull/1684) | Quantification par blocs et super-blocs du format GGUF |
 
@@ -242,6 +244,8 @@ Papiers de recherche des techniques du dépôt, rangés par dossier. Les identif
 | **Wanda** | Sun et al., *A Simple and Effective Pruning Approach for Large Language Models* (2023) | [2306.11695](https://arxiv.org/abs/2306.11695) | Score |poids| × norme de l'activation, sans mise à jour |
 | **Sparsité 2:4** | Mishra et al., *Accelerating Sparse Deep Neural Networks* (2021) | [2104.08378](https://arxiv.org/abs/2104.08378) | Motif 2 sur 4 accéléré par le matériel |
 | **ShortGPT** | Men et al., *ShortGPT: Layers in Large Language Models are More Redundant Than You Expect* (2024) | [2403.03853](https://arxiv.org/abs/2403.03853) | Retirer les couches à faible influence sur le flux résiduel |
+| **Movement pruning** | Sanh et al., *Movement Pruning: Adaptive Sparsity by Fine-Tuning* (2020) | [2005.07683](https://arxiv.org/abs/2005.07683) | Élaguer un modèle pour une tâche, pendant son fine-tuning (variante `specialiste`) |
+| **CoFi** | Xia et al., *Structured Pruning Learns Compact and Accurate Models* (2022) | [2204.00408](https://arxiv.org/abs/2204.00408) | Élagage structuré et distillation sur la tâche |
 | **Couches profondes** | Gromov et al., *The Unreasonable Ineffectiveness of the Deeper Layers* (2024) | [2403.17887](https://arxiv.org/abs/2403.17887) | Beaucoup de couches profondes se retirent avec peu de perte |
 | **LLM-Pruner** | Ma et al., *LLM-Pruner: On the Structural Pruning of Large Language Models* (2023) | [2305.11627](https://arxiv.org/abs/2305.11627) | Élagage structuré de LLM et récupération par LoRA |
 | **Minitron** | Muralidharan et al., *Compact Language Models via Pruning and Knowledge Distillation* (2024) | [2407.14679](https://arxiv.org/abs/2407.14679) | Élagage en largeur et profondeur puis distillation |
@@ -287,6 +291,8 @@ Papiers de recherche des techniques du dépôt, rangés par dossier. Les identif
 
 | Technique | Papier | Lien | Ce qu'il apporte |
 |---|---|---|---|
+| **Décodage spéculatif** | Leviathan et al., *Fast Inference from Transformers via Speculative Decoding* (2023) | [2211.17192](https://arxiv.org/abs/2211.17192) | Un petit modèle propose, le grand vérifie en une passe (variante `speculatif`) |
+| **DistillSpec** | Zhou et al., *DistillSpec: Improving Speculative Decoding via Knowledge Distillation* (2023) | [2310.08461](https://arxiv.org/abs/2310.08461) | Réaligner l'assistant par distillation sur les sorties de la cible |
 | **Self-consistency** | Wang et al., *Self-Consistency Improves Chain of Thought Reasoning in Language Models* (2022) | [2203.11171](https://arxiv.org/abs/2203.11171) | Vote majoritaire sur plusieurs raisonnements échantillonnés |
 | **Vérificateurs (GSM8K)** | Cobbe et al., *Training Verifiers to Solve Math Word Problems* (2021) | [2110.14168](https://arxiv.org/abs/2110.14168) | Best-of-N par vérificateur appris ; jeu GSM8K |
 | **PRM** | Lightman et al., *Let's Verify Step by Step* (2023) | [2305.20050](https://arxiv.org/abs/2305.20050) | Noter chaque étape du raisonnement plutôt que la réponse finale |

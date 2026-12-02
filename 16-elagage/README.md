@@ -193,6 +193,10 @@ La variante grand-modèle, lancée à 0,5B, 1,5B et 7B avec le même protocole (
 
 `--set cicatrisation.mode=distillation_lora` (module `cicatrisation.py`) : avant l'élagage, le modèle d'origine passe une fois sur les blocs de texte et on garde ses `top_k` (32) tokens les plus probables par position, avec leurs log-probabilités. L'enseignant n'est plus en mémoire pendant l'entraînement. L'élève élagué reste creux et gelé ; seul un adaptateur LoRA (rang 16) apprend, par KL restreinte aux tokens de l'enseignant et renormalisée sur eux. L'adaptateur n'est pas fusionné : la fusion rendrait les poids denses. Le protocole est identique à 0,5B, 1,5B et 3B (`--set modele.nom=... --set modele.dtype=bfloat16`), pour Wanda et le motif 2:4.
 
+### Variante spécialiste : élaguer un petit modèle qui ne sert qu'à une tâche
+
+[`variantes/specialiste`](variantes/specialiste) (prête à tester) part d'un spécialiste : Qwen2.5-0.5B-Instruct fine-tuné sur le routage de messages bancaires (banking77, 3 000 exemples). Récupérer un généraliste élagué demande des milliards de tokens ; récupérer une seule tâche en demande bien moins (Sanh et al. 2020, Xia et al. 2022). L'importance des poids est mesurée sur des messages de la tâche ; quatre élagages aux taux fixés d'avance : largeur MLP 50 %, 8 blocs sur 24, Wanda 50 %, 2:4 ; cicatrisation par distillation depuis le spécialiste, 200 pas sur 6 000 messages. Mesures sur 1 000 messages de test, en bf16 : exactitude, paramètres, durée de l'évaluation, perplexité générale (ce que le modèle perd hors de sa tâche) ; témoin : l'élagué avant cicatrisation ; 3 graines. Critère fixé avant la mesure, sur la largeur à 50 % : borne basse de l'intervalle à 95 % de (élagué cicatrisé − spécialiste) ≥ −0,02, et au moins 20 % de gain en durée ou en paramètres.
+
 ### Pourquoi l'élagage d'un petit modèle dépasse un poste de 12 Go
 
 Les élagages qui réussissent sur des modèles de moins de 7 milliards de paramètres s'appuient sur un budget de récupération hors de portée d'un poste local. Le coût d'un entraînement se compte en opérations : environ 6 × paramètres × tokens.

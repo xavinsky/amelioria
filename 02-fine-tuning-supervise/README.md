@@ -182,6 +182,8 @@ Sur un jeu éloigné du pré-entraînement, images satellite EuroSAT (`tanganke/
 
 Écart apparié +0,041 (de +0,040 à +0,042 selon la graine), p de McNemar < 10⁻³ sur chacune : le fine-tuning dépasse nettement la sonde quand le jeu s'éloigne du pré-entraînement. Le même script accepte DeiT, DINOv2, ConvNeXt ou Swin et tout jeu Hugging Face au format image + étiquette.
 
+**Témoin généraliste** (`--set temoin_generaliste.activer=true`, mesure en attente) : après le fine-tuning, Gemma 4 E4B en 4 bits classe les mêmes images de test sans entraînement (la classe nommée dans sa réponse, parmi les 10). L'écart apparié fine-tuné − généraliste situe le petit modèle spécialisé face à un gros modèle multimodal pris tel quel (`commun/generaliste.py`).
+
 ### Variante seq2seq : résumer des dialogues de service client
 
 **Le besoin** : produire le compte rendu d'une conversation (appel, discussion de support) dans le style maison : qui demande quoi, ce qui est proposé, ce qui est décidé. Le modèle d'origine résume trop court et perd les éléments utiles.
@@ -215,6 +217,8 @@ Moyenne ± écart type sur 3 graines (seeds) (`make graines EX=DATA02 VAR=audio-
 Les références d'EdAcc gardent les hésitations et répétitions de l'oral (« LET LET ME »). En décodage glouton, le modèle fine-tuné en apprend à boucler sur une quinzaine de segments sur 1 000, ce qui efface le gain. L'exemple utilise donc le décodage de référence de Whisper (OpenAI), avant comme après : une transcription trop répétitive ou trop peu probable est refaite à température plus haute (section `decodage` de la config). Il n'y a plus aucune boucle.
 
 Réserves : la non-régression sur l'anglais lu se dégrade légèrement (+0,7 point de WER). EdAcc ne fournit que 9 h d'entraînement ; un vrai déploiement entraînerait sur l'audio du client lui-même.
+
+**Témoin généraliste** (`--set temoin_generaliste.activer=true`, mesure en attente) : Gemma 4 E4B en 4 bits transcrit les mêmes segments de test sans entraînement, par son encodeur audio ; même normaliseur, écart de WER apparié par segment avec le Whisper fine-tuné.
 
 ## Paramètres principaux (`config.yaml`)
 
