@@ -6,6 +6,8 @@
 |---|---|---|---|
 | Non structuré : magnitude, Wanda (SparseGPT en infra) ; semi-structuré 2:4 ; structuré : suppression de couches (ShortGPT), réduction de largeur MLP (Minitron) ; cicatrisation (healing) LM ou distillation | Poids mis à zéro, ou architecture réduite | ✅ jusqu'à ~0,5B avec cicatrisation, ~7B sans | ✅ |
 
+> 🔴 **Avertissement : méthode à réexaminer.** Trois façons de prouver l'intérêt de l'élagage d'un petit modèle ont échoué (généraliste cicatrisé, tailles de 0,5B à 7B sans cicatrisation, spécialiste d'une tâche).
+
 ## Principe
 
 Schéma : [docs/schemas-methodes.md](../docs/schemas-methodes.md#m16) (ce que la méthode ajoute ou modifie dans le transformer).
@@ -195,7 +197,15 @@ La variante grand-modèle, lancée à 0,5B, 1,5B et 7B avec le même protocole (
 
 ### Variante spécialiste : élaguer un petit modèle qui ne sert qu'à une tâche
 
-[`variantes/specialiste`](variantes/specialiste) (prête à tester) part d'un spécialiste : Qwen2.5-0.5B-Instruct fine-tuné sur le routage de messages bancaires (banking77, 3 000 exemples). Récupérer un généraliste élagué demande des milliards de tokens ; récupérer une seule tâche en demande bien moins (Sanh et al. 2020, Xia et al. 2022). L'importance des poids est mesurée sur des messages de la tâche ; quatre élagages aux taux fixés d'avance : largeur MLP 50 %, 8 blocs sur 24, Wanda 50 %, 2:4 ; cicatrisation par distillation depuis le spécialiste, 200 pas sur 6 000 messages. Mesures sur 1 000 messages de test, en bf16 : exactitude, paramètres, durée de l'évaluation, perplexité générale (ce que le modèle perd hors de sa tâche) ; témoin : l'élagué avant cicatrisation ; 3 graines. Critère fixé avant la mesure, sur la largeur à 50 % : borne basse de l'intervalle à 95 % de (élagué cicatrisé − spécialiste) ≥ −0,02, et au moins 20 % de gain en durée ou en paramètres.
+[`variantes/specialiste`](variantes/specialiste) (🔴 à réexaminer : critère non atteint) part d'un spécialiste : Qwen2.5-0.5B-Instruct fine-tuné sur le routage de messages bancaires (banking77, 3 000 exemples). Récupérer un généraliste élagué demande des milliards de tokens ; récupérer une seule tâche en demande bien moins (Sanh et al. 2020, Xia et al. 2022). L'importance des poids est mesurée sur des messages de la tâche ; quatre élagages aux taux fixés d'avance : largeur MLP 50 %, 8 blocs sur 24, Wanda 50 %, 2:4 ; cicatrisation par distillation depuis le spécialiste, 200 pas sur 6 000 messages. Mesures sur 1 000 messages de test, en bf16 : exactitude, paramètres, durée de l'évaluation, perplexité générale (ce que le modèle perd hors de sa tâche) ; témoin : l'élagué avant cicatrisation ; 3 graines. Critère fixé avant la mesure, sur la largeur à 50 % : borne basse de l'intervalle à 95 % de (élagué cicatrisé − spécialiste) ≥ −0,02, et au moins 20 % de gain en durée ou en paramètres.
+
+| Graine 42, n = 1 000 | Exactitude, élagué | Exactitude, cicatrisé | Cicatrisé − spécialiste | Paramètres (M) | Évaluation (s) | Perplexité hors tâche |
+|---|---|---|---|---|---|---|
+| Spécialiste, non élagué | | 0,790 | | 494,0 | 16,0 | 22,5 |
+| Largeur MLP 50 % (méthode du critère) | 0,349 | 0,708 | −0,082 [−0,105 ; −0,059] | 337,1 | 11,6 | 164 |
+| 8 blocs sur 24 retirés | 0,017 | 0,587 | −0,203 [−0,230 ; −0,175] | 374,7 | 10,7 | 161 |
+
+Le critère n'est pas atteint : les gains de taille et de durée sont là, la qualité ne revient pas à 2 points du spécialiste. Wanda et 2:4 gardent le modèle à sa taille d'origine pendant la cicatrisation, qui dépasse alors 12 Go de GPU.
 
 ### Pourquoi l'élagage d'un petit modèle dépasse un poste de 12 Go
 

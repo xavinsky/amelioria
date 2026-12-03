@@ -182,7 +182,7 @@ Sur un jeu éloigné du pré-entraînement, images satellite EuroSAT (`tanganke/
 
 Écart apparié +0,041 (de +0,040 à +0,042 selon la graine), p de McNemar < 10⁻³ sur chacune : le fine-tuning dépasse nettement la sonde quand le jeu s'éloigne du pré-entraînement. Le même script accepte DeiT, DINOv2, ConvNeXt ou Swin et tout jeu Hugging Face au format image + étiquette.
 
-**Témoin généraliste** (`--set temoin_generaliste.activer=true`, mesure en attente) : après le fine-tuning, Gemma 4 E4B en 4 bits classe les mêmes images de test sans entraînement (la classe nommée dans sa réponse, parmi les 10). L'écart apparié fine-tuné − généraliste situe le petit modèle spécialisé face à un gros modèle multimodal pris tel quel (`commun/generaliste.py`).
+**Témoin généraliste** (`--set temoin_generaliste.activer=true`) : Gemma 4 E4B classe les mêmes 2 700 images sans entraînement (la classe nommée dans sa réponse, parmi les 10), le modèle de langage en 4 bits, les encodeurs d'images et de son en bf16 (`commun/generaliste.py`). Il obtient **0,303** (93,5 % de réponses qui nomment une classe), contre 0,987 pour le ViT fine-tuné : écart apparié +0,68, net sur chaque graine (par exemple +0,684 [+0,666 ; +0,701]). Sur ces images satellite de 64 pixels, le gros modèle pris tel quel ne remplace pas le petit modèle spécialisé ; une autre consigne ou des exemples dans la demande ne sont pas mesurés. `temoin_generaliste.resultats_de` mesure le témoin seul, face à des résultats déjà calculés.
 
 ### Variante seq2seq : résumer des dialogues de service client
 
@@ -218,7 +218,7 @@ Les références d'EdAcc gardent les hésitations et répétitions de l'oral («
 
 Réserves : la non-régression sur l'anglais lu se dégrade légèrement (+0,7 point de WER). EdAcc ne fournit que 9 h d'entraînement ; un vrai déploiement entraînerait sur l'audio du client lui-même.
 
-**Témoin généraliste** (`--set temoin_generaliste.activer=true`, mesure en attente) : Gemma 4 E4B en 4 bits transcrit les mêmes segments de test sans entraînement, par son encodeur audio ; même normaliseur, écart de WER apparié par segment avec le Whisper fine-tuné.
+**Témoin généraliste** (`--set temoin_generaliste.activer=true`) : Gemma 4 E4B transcrit les mêmes segments sans entraînement, par son encodeur audio (en bf16, le modèle de langage en 4 bits : `commun/generaliste.py`), avec le même normaliseur. WER **0,284 ± 0,018**, contre 0,181 pour whisper-small fine-tuné : écart apparié par segment de −0,099, −0,116 et −0,091, net sur chaque graine (par exemple −0,099 [−0,115 ; −0,085]). Pris tel quel, il reste aussi au-dessus de whisper-small avant fine-tuning (0,232). Environ 1 % des segments partent en boucle ou en texte inventé (WER au-delà de 2) ; sans eux, l'écart demeure (par exemple 0,274 contre 0,184). Une autre consigne n'est pas mesurée. `temoin_generaliste.resultats_de` mesure le témoin seul, face à des résultats déjà calculés.
 
 ## Paramètres principaux (`config.yaml`)
 

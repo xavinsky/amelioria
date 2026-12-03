@@ -51,7 +51,7 @@ Le terminal affiche un tableau « métrique × étape » identique d'un exemple 
 ## Mêmes outils de preuve
 
 - **Comparaison appariée.** Quand deux étapes ont répondu aux mêmes questions (avant et après, avec et sans RAG, deux stratégies de prompt), chacune est comparée à la première étape, question par question : différence d'exactitude, intervalle à 95 % par bootstrap apparié, p-valeur du test exact de McNemar. Le rapport conclut « écart net » quand l'intervalle exclut 0.
-- **Graines (seeds).** `make graines EX=… [N=3] [QUICK=1]` répète l'exemple avec les graines 42, 43… (la première reproduit l'exécution par défaut), puis affiche moyenne, écart type, minimum et maximum de chaque métrique, comparaisons comprises. Agrégat : `sorties/<dossier>--graines/resultats.json`. La graine change l'initialisation, l'ordre des données d'entraînement et les tirages ; les jeux de test restent les mêmes.
+- **Graines (seeds).** `make graines EX=… [N=3] [QUICK=1]` répète l'exemple avec les graines 42, 43… (la première reproduit l'exécution par défaut), puis affiche moyenne, écart type, minimum et maximum de chaque métrique, comparaisons comprises. Quand l'exemple rapporte un critère (`critere.atteint`) et qu'une graine le manque, les suivantes ne sont pas calculées (`TOUTES=1` pour les calculer). Agrégat : `sorties/<dossier>--graines/resultats.json`. La graine change l'initialisation, l'ordre des données d'entraînement et les tirages ; les jeux de test restent les mêmes.
 
 Un gain est démontré quand l'intervalle de la différence exclut 0 et que le résultat se reproduit sur plusieurs graines pour les entraînements courts (critères : [cahier-des-charges.md](cahier-des-charges.md)).
 

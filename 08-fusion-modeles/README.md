@@ -128,34 +128,39 @@ python run.py --set methode=arithmetique_taches
 
 ### Variante deux compétences : fusionner deux spécialistes
 
-> **Avertissement : démonstration à reprendre.** Trois tentatives n'ont pas prouvé que la fusion garde les deux compétences. Le routage est conservé en entier (rétention de 100 %), mais le raisonnement ne l'est qu'aux trois quarts, et son gain de départ (+0,09 sur la base) est trop petit pour qu'une rétention se mesure sans bruit. Une compétence que le petit modèle gagne beaucoup à apprendre serait un meilleur second spécialiste.
-
 **Le besoin** : deux équipes ont fine-tuné la même base chacune sur une tâche (router les messages des clients d'une banque, extraire les entités nommées d'un texte) ; on veut un seul modèle qui garde les deux, sans réentraîner.
 
-[`variantes/deux-competences`](variantes/deux-competences) fine-tune Qwen2.5-0.5B-Instruct deux fois (banking77 et CoNLL-2003, 3 000 exemples chacun, une époque), puis fusionne les deux spécialistes par fusion linéaire, arithmétique des tâches, TIES (20 % des coordonnées) et DARE-TIES (30 %). Les deux compétences ont été choisies parce que la base les maîtrise mal et qu'un spécialiste y gagne beaucoup (+0,61 et +0,72 au dépistage, `depistage.yaml`) : la part du gain que garde la fusion se mesure alors sans bruit. Un témoin multitâche, un seul fine-tune sur les deux jeux mêlés, montre ce que donnerait le réentraînement que la fusion évite. Chaque compétence est mesurée sur son propre test (1 000 questions) pour la base, chaque spécialiste, le témoin et chaque fusion, sur les mêmes questions. Les réglages viennent des papiers et sont fixés avant la mesure, comme le critère (section `critere`) : pour l'arithmétique des tâches, désignée d'avance, sur chaque compétence et chaque graine, un gain net sur la base et une borne basse de l'intervalle à 95 % de (fusion − spécialiste) d'au moins −10 % du gain du spécialiste. Lancement : `make graines EX=08 VAR=deux-competences N=3`.
+[`variantes/deux-competences`](variantes/deux-competences) fine-tune Qwen2.5-0.5B-Instruct deux fois (banking77 et CoNLL-2003, 3 000 exemples chacun, une époque), puis réunit les deux spécialistes par arithmétique des tâches, avec **un poids par compétence**. Les poids sont choisis dans une grille (0,6 à 1,2) sur 1 000 exemples d'entraînement non lus par compétence : on retient la plus forte des plus faibles rétentions, c'est-à-dire des parts du gain du spécialiste gardées. Chaque compétence est mesurée sur 1 000 questions de test, les mêmes pour la base, chaque spécialiste, la fusion réglée, la fusion à poids 1 (ce qu'apporte le réglage) et un témoin multitâche, un seul fine-tune sur les deux jeux mêlés (le réentraînement que la fusion évite).
 
-Mesure en attente pour la paire routage + entités. Les résultats ci-dessous portent sur la paire routage + raisonnement GSM8K (spécialiste entraîné sur les solutions justes de Qwen2.5-3B-Instruct, deux époques), où le gain du raisonnement est trop petit pour conclure.
+Critère fixé avant la mesure : sur chaque compétence et chaque graine, la fusion réglée apporte un gain net sur la base, et la borne basse de l'intervalle à 95 % de (fusion − spécialiste) vaut au moins −10 % du gain du spécialiste.
 
-Résultats sur 3 graines (routage : 1 000 messages ; raisonnement : les 1 319 problèmes du test de GSM8K, `--set evaluation.n_problemes=1319` ; « strict » ne compte juste qu'une réponse terminée par `Answer: N`, « souple » accepte le dernier nombre écrit) :
+```bash
+make graines EX=EDIT08 VAR=deux-competences N=3
+```
 
-| | Routage | Raisonnement, souple | Raisonnement, strict | Perplexité générale |
-|---|---|---|---|---|
-| Base | 0,226 | 0,374 | 0,175 | 22,1 |
-| Spécialiste routage | **0,837 ± 0,007** | 0,153 ± 0,056 | 0,016 ± 0,007 | 22,2 |
-| Spécialiste raisonnement | 0,014 ± 0,004 | **0,465 ± 0,010** | 0,224 ± 0,012 | 22,8 |
-| Fusion linéaire | 0,718 ± 0,004 | 0,459 ± 0,002 | 0,179 ± 0,013 | 22,2 |
-| **Arithmétique des tâches** | **0,840 ± 0,004** | 0,443 ± 0,010 | **0,291 ± 0,015** | 22,9 |
-| TIES (20 %) | 0,751 ± 0,007 | 0,451 ± 0,009 | 0,198 ± 0,011 | 22,3 |
-| DARE-TIES (30 %) | 0,830 ± 0,005 | 0,446 ± 0,006 | 0,269 ± 0,018 | 22,9 |
+Moyennes sur 3 graines :
 
-Écarts appariés de l'arithmétique des tâches : contre la base, raisonnement souple +0,074, +0,074 et +0,057 (net sur chaque graine, la borne basse de l'intervalle à 95 % étant au moins +0,030) et strict +0,13, +0,12 et +0,10 ; contre le spécialiste routage, sur le routage, +0,003, +0,006 et −0,001 (non significatifs) ; contre le spécialiste raisonnement, en souple, −0,015 et −0,024 (non significatifs) et −0,027 [−0,051 ; −0,003] (net).
+| | Routage | Entités |
+|---|---|---|
+| Base | 0,236 | 0,062 |
+| Spécialiste routage | 0,840 ± 0,009 | 0,002 |
+| Spécialiste entités | 0,214 ± 0,017 | 0,770 ± 0,011 |
+| Fusion à poids 1 | 0,819 ± 0,002 | 0,716 ± 0,023 |
+| **Fusion à poids réglés** | **0,810 ± 0,005** | **0,737 ± 0,015** |
+
+Fusion réglée contre chaque spécialiste, écart apparié par graine (borne basse de l'intervalle à 95 %, seuil) :
+
+| Graine | Routage | Entités |
+|---|---|---|
+| 42 | −0,024 (−0,039 ; seuil −0,059) | −0,031 (−0,047 ; seuil −0,072) |
+| 43 | −0,029 (−0,046 ; seuil −0,061) | −0,026 (−0,044 ; seuil −0,070) |
+| 44 | −0,039 (−0,059 ; seuil −0,061) | −0,041 (−0,057 ; seuil −0,070) |
 
 **Ce qu'on en retient.**
 
-- **Chaque spécialiste perd l'autre compétence** : le spécialiste routage ne termine presque plus aucun problème par `Answer: N` (0,016), le spécialiste raisonnement ne route plus (0,014).
-- **Le spécialiste raisonnement dépasse la base, y compris en notation souple** (0,465 contre 0,374, net sur chaque graine) : entraîné sur des solutions justes de l'enseignant, il apprend à mieux résoudre, pas seulement le format `Answer: N`.
-- **L'arithmétique des tâches réunit les deux dans un seul modèle**, sans réentraînement : tout le gain de routage (0,840, comme le spécialiste) et en raisonnement souple 0,443, soit environ trois quarts du gain du spécialiste (+0,068 sur +0,090). En strict, elle dépasse même le spécialiste raisonnement (0,291 contre 0,224). DARE-TIES fait presque aussi bien ; la fusion linéaire et TIES perdent 9 à 12 points de routage.
-- **Réserve : la fusion reste légèrement sous le spécialiste raisonnement**, de 0,015 à 0,027 en souple ; l'écart est significatif sur une graine sur trois.
+- **Chaque spécialiste n'a qu'une des deux compétences** ; la fusion les réunit dans un seul modèle, sans réentraînement, avec environ 95 % du gain de chacun.
+- **Régler un poids par compétence rééquilibre la fusion** : contre les poids à 1, elle gagne 1,5 à 3,1 points en entités (écart net sur chaque graine) et cède 0,5 à 1,2 point en routage.
+- **Réserve : la fusion reste sous chaque spécialiste** de 2 à 4 points, et à la graine 44 la borne basse en routage touche presque le seuil.
 
 ## Paramètres principaux (`config.yaml`)
 

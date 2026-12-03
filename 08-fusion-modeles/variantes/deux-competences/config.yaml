@@ -1,6 +1,6 @@
 # Fusion de deux compétences — poste local (GPU 12 Go pour les entraînements ; la fusion se fait sur CPU/RAM)
-# Deux compétences que la base maîtrise mal et qu'un spécialiste apprend beaucoup (dépistage : +0,61 et +0,72 sur
-# 1 000 questions) : la part du gain que la fusion garde se mesure alors sans bruit.
+# Deux compétences que la base maîtrise mal et où un spécialiste gagne beaucoup (+0,60 et +0,71) : la part du gain que
+# la fusion garde se mesure alors sans bruit.
 base:
   nom: Qwen/Qwen2.5-0.5B-Instruct
 
@@ -28,29 +28,23 @@ competences:
       batch: 32
       systeme: "Extract the named entities of the sentence. Reply with one line per entity, in the form 'TYPE: text' with TYPE among PER, ORG, LOC, MISC, in order of appearance, and nothing else."
 
-# Réglages des papiers, fixés avant la mesure : linéaire (moyenne), arithmétique des tâches (somme des deux vecteurs),
-# TIES (20 % des coordonnées par vecteur, signes concordants), DARE-TIES (abandon aléatoire, mise à l'échelle).
-fusions:
-  - {methode: lineaire}
-  - {methode: arithmetique_taches, poids: 1.0}
-  - {methode: ties, densite: 0.2, poids: 1.0}
-  - {methode: dare_ties, densite: 0.3, poids: 1.0}
+# Poids de fusion : un par compétence, tiré de la grille, choisi sur des exemples d'entraînement non lus.
+reglage:
+  grille: [0.6, 0.8, 1.0, 1.2]
+  n_valid: 1000
 
-# Témoin : le réentraînement que la fusion évite, un seul fine-tune sur les données des deux compétences mêlées
-# (mêmes exemples, mêmes réglages, autant de pas que les deux spécialistes réunis).
-temoin_multitache: true
-
-# Critère, fixé avant la mesure, sur une seule fusion désignée d'avance (pas la meilleure a posteriori) : pour chaque
-# compétence, la fusion dépasse nettement la base, et elle garde au moins (1 − marge) du gain du spécialiste, avec
-# une borne basse de l'intervalle à 95 % de (fusion − spécialiste) d'au moins −marge × gain du spécialiste.
+# Critère, fixé avant la mesure : pour chaque compétence, la fusion réglée dépasse nettement la base, et elle garde au
+# moins (1 − marge) du gain du spécialiste, avec une borne basse de l'intervalle à 95 % de (fusion − spécialiste) d'au
+# moins −marge × gain du spécialiste.
 critere:
-  fusion: arithmetique_taches
   marge: 0.10
 
 evaluation:
+  test_debut: 1000                     # rang de la première question de test de chaque compétence
   n_textes_generaux: 50
 
 quick:
+  reglage: {grille: [0.8, 1.0], n_valid: 8}
   base: {nom: HuggingFaceTB/SmolLM2-135M-Instruct}
   competences:
     - nom: routage
@@ -71,4 +65,4 @@ quick:
         max_new_tokens: 48
         batch: 8
         systeme: "Extract the named entities of the sentence, one line 'TYPE: text' per entity."
-  evaluation: {n_textes_generaux: 4}
+  evaluation: {test_debut: 8, n_textes_generaux: 4}

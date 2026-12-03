@@ -18,6 +18,7 @@ Format commun d'un exemple question/réponse : {"question", "reponse" (texte com
 
 from __future__ import annotations
 
+import functools
 import random
 import re
 
@@ -217,6 +218,7 @@ def hf_qa(nom: str, split: str, n: int, champs: dict, config: str | None = None,
 # --------------------------------------------------------------------------- intentions de clients bancaires
 
 
+@functools.cache   # un seul chargement par processus : `load_dataset` interroge le Hub à chaque appel
 def _banking77(split: str):
     from datasets import load_dataset
 
@@ -240,6 +242,7 @@ def banking77(split: str, n: int, graine: int = 0) -> list[dict]:
     return [{"question": ex["text"], "reponse": noms[ex["label"]], "cible": noms[ex["label"]]} for ex in ds]
 
 
+@functools.cache
 def _clinc150(split: str):
     """CLINC150 (150 intentions d'un assistant vocal) sans la classe hors périmètre « oos »."""
     from datasets import load_dataset

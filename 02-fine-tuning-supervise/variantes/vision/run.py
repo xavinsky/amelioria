@@ -6,6 +6,8 @@ Départ réaliste : une régression logistique sur les plongements (embeddings) 
 images de test ; le fine-tuning doit la dépasser, pas seulement une tête de classification aléatoire.
 Avec `temoin_generaliste.activer`, un modèle généraliste multimodal (Gemma 4) classe les mêmes images sans entraînement
 (commun/generaliste.py) : il situe le petit modèle fine-tuné face à un gros modèle pris tel quel.
+`temoin_generaliste.resultats_de` (dossier de sortie, avec `{graine}`) mesure ce témoin seul, apparié aux résultats
+déjà calculés.
 """
 
 import pathlib
@@ -28,6 +30,13 @@ def main():
     train = ds[d.split_train].shuffle(seed=cfg.graine).select(range(d.n_train))
     test = ds[d.split_test].shuffle(seed=cfg.graine).select(range(d.n_test))
     noms_classes = train.features[d.colonne_label].names
+
+    t = cfg.get("temoin_generaliste") or {}
+    if t.get("activer") and t.get("resultats_de"):     # témoin seul, face aux résultats déjà calculés
+        from commun.generaliste import resultats_sauves
+
+        sauves = resultats_sauves(t.resultats_de, cfg.graine, ("sonde_lineaire", "avant", "apres"))
+        return rapport.enregistrer(cfg, **sauves, **temoin_generaliste(cfg, test, noms_classes, sauves["apres"]))
 
     processeur = AutoImageProcessor.from_pretrained(cfg.modele.nom)
     model = AutoModelForImageClassification.from_pretrained(
@@ -85,21 +94,26 @@ def main():
     if cfg.get("sauvegarder", True):
         trainer.save_model(f"{cfg.sortie}/modele")
         processeur.save_pretrained(f"{cfg.sortie}/modele")
-    temoin = {}
     t = cfg.get("temoin_generaliste") or {}
+    temoin = {}
     if t.get("activer"):
         del trainer, model
         torch.cuda.empty_cache()
-        from commun.generaliste import Generaliste
-
-        gen = Generaliste(t.nom, t.get("quantification", "4bit"))
-        pred = gen.classer_images(test[d.colonne_image], noms_classes, t.consigne, t.get("batch", 16))
-        gen.liberer()
-        ok = [p == int(y) for p, y in zip(pred, test[d.colonne_label])]
-        temoin = {"generaliste": {**preuve.taux(ok), "modele": t.nom, "reponses_valides": round(sum(p is not None for p in pred) / len(pred), 4)},
-                  "fine_tune_moins_generaliste": preuve.difference_appariee(ok, apres_taux["succes"])}
+        temoin = temoin_generaliste(cfg, test, noms_classes, apres_taux)
     rapport.enregistrer(cfg, sonde_lineaire=base_sonde, avant={**avant_taux, "perte": round(avant["eval_loss"], 4)},
                         apres=apres_taux, **temoin)
+
+
+def temoin_generaliste(cfg, test, noms_classes, apres_taux) -> dict:
+    from commun.generaliste import Generaliste
+
+    t, d = cfg.temoin_generaliste, cfg.donnees
+    gen = Generaliste(t.nom, t.get("quantification", "4bit"))
+    pred = gen.classer_images(test[d.colonne_image], noms_classes, t.consigne, t.get("batch", 16))
+    gen.liberer()
+    ok = [p == int(y) for p, y in zip(pred, test[d.colonne_label])]
+    return {"generaliste": {**preuve.taux(ok), "modele": t.nom, "reponses_valides": round(sum(p is not None for p in pred) / len(pred), 4)},
+            "fine_tune_moins_generaliste": preuve.difference_appariee(ok, apres_taux["succes"])}
 
 
 if __name__ == "__main__":

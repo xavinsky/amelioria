@@ -37,8 +37,8 @@ cicatrisation:
   longueur_bloc: 1024
   entrainement:
     max_steps: 200
-    batch: 2
-    accumulation: 8
+    batch: 1                      # les logits de l'élève et de l'enseignant (vocabulaire de 152 000) tiennent sur 12 Go
+    accumulation: 16
     optim: adamw_bnb_8bit
     lr: 2.0e-5
     warmup: 20

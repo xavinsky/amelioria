@@ -7,7 +7,8 @@ segments (bootstrap apparié). `non_regression` : un autre jeu de parole, qui ne
 `decodage` : décodage de Whisper par OpenAI, appliqué avant et après ; une transcription trop répétitive
 (taux de compression) ou trop peu probable est refaite à température plus haute.
 `temoin_generaliste` : un modèle généraliste multimodal (Gemma 4) transcrit les mêmes segments sans entraînement
-(commun/generaliste.py), mesuré avec le même normaliseur.
+(commun/generaliste.py), mesuré avec le même normaliseur ; `temoin_generaliste.resultats_de` (dossier de sortie, avec
+`{graine}`) mesure ce témoin seul, apparié aux résultats déjà calculés.
 """
 
 import pathlib
@@ -91,6 +92,13 @@ def main():
         test = ds.select(range(d.n_test))
         train = ds.select(range(d.n_test, min(d.n_test + d.n_train, len(ds))))
 
+    t = cfg.get("temoin_generaliste") or {}
+    if t.get("activer") and t.get("resultats_de"):     # témoin seul, face aux résultats déjà calculés
+        from commun.generaliste import resultats_sauves
+
+        sauves = resultats_sauves(t.resultats_de, cfg.graine, ("avant", "apres", "wer_apres_moins_avant"))
+        return rapport.enregistrer(cfg, **sauves, **temoin_generaliste(cfg, test, normaliseur, sauves["apres"]))
+
     def preparer(ex):
         audio = ex[d.colonne_audio]
         tableau = audio["array"]
@@ -150,21 +158,27 @@ def main():
     if cfg.get("sauvegarder", True):
         trainer.save_model(f"{cfg.sortie}/modele")
         processeur.save_pretrained(f"{cfg.sortie}/modele")
-    temoin = {}
     t = cfg.get("temoin_generaliste") or {}
+    temoin = {}
     if t.get("activer"):
         del trainer, model
         torch.cuda.empty_cache()
-        from commun.generaliste import Generaliste
-
-        gen = Generaliste(t.nom, t.get("quantification", "4bit"))
-        hyps = gen.transcrire([a["array"] for a in test[d.colonne_audio]], t.consigne, t.get("batch", 8))
-        gen.liberer()
-        erreurs, longueurs = erreurs_par_segment(test[d.colonne_texte], hyps, normaliseur)
-        generaliste = {"wer": round(sum(erreurs) / max(sum(longueurs), 1), 4), "erreurs": erreurs, "longueurs": longueurs,
-                       "modele": t.nom, "exemples": [{"reference": r, "transcription": h} for r, h in list(zip(test[d.colonne_texte], hyps))[:3]]}
-        temoin = {"generaliste": generaliste, "wer_apres_moins_generaliste": ecart_wer(generaliste, apres)}
+        temoin = temoin_generaliste(cfg, test, normaliseur, apres)
     rapport.enregistrer(cfg, avant=avant, apres=apres, wer_apres_moins_avant=ecart_wer(avant, apres), **temoin)
+
+
+def temoin_generaliste(cfg, test, normaliseur, apres) -> dict:
+    from commun.generaliste import Generaliste
+
+    t, d = cfg.temoin_generaliste, cfg.donnees
+    gen = Generaliste(t.nom, t.get("quantification", "4bit"))
+    hyps = gen.transcrire([a["array"] for a in test[d.colonne_audio]], t.consigne, t.get("batch", 8))
+    gen.liberer()
+    erreurs, longueurs = erreurs_par_segment(test[d.colonne_texte], hyps, normaliseur)
+    generaliste = {"wer": round(sum(erreurs) / max(sum(longueurs), 1), 4), "erreurs": erreurs, "longueurs": longueurs,
+                   "modele": t.nom, "exemples": [{"reference": r, "transcription": h} for r, h in list(zip(test[d.colonne_texte], hyps))[:3]]}
+    assert longueurs == apres["longueurs"], "les segments diffèrent de ceux du modèle fine-tuné"
+    return {"generaliste": generaliste, "wer_apres_moins_generaliste": ecart_wer(generaliste, apres)}
 
 
 if __name__ == "__main__":

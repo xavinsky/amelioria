@@ -369,7 +369,7 @@ exemples:
     fait: "Entraîne un ViT à classer des images satellite en 10 types de terrain (EuroSAT), jeu éloigné du pré-entraînement ; CIFAR-10 en contraste, 3 graines."
     duree_test: "13 s"
     duree_complet: "84 s"
-    resultat: "EuroSAT (n = 2 700) : sonde linéaire sur plongements figés 0,946 ± 0,001 ; fine-tuning 0,987 ± 0,001 (+0,041, p de McNemar < 10⁻³ sur chaque graine). CIFAR-10 : 0,963 contre 0,972, non net"
+    resultat: "EuroSAT (n = 2 700) : sonde linéaire sur plongements figés 0,946 ± 0,001 ; fine-tuning 0,987 ± 0,001 (+0,041, p de McNemar < 10⁻³ sur chaque graine) ; Gemma 4 E4B sans entraînement 0,303. CIFAR-10 : 0,963 contre 0,972, non net"
     reserve: "sur un jeu proche du pré-entraînement (CIFAR-10) le fine-tuning ne dépasse pas nettement la sonde linéaire ; l'avantage se voit sur un jeu éloigné"
     prerequis: {gpu: conseille}
   - chemin: 02-fine-tuning-supervise/variantes/seq2seq
@@ -385,7 +385,7 @@ exemples:
     fait: "Fine-tune Whisper-small sur des conversations en anglais de 40 accents (EdAcc), mesure sur d'autres locuteurs, 3 graines."
     duree_test: "32 s"
     duree_complet: "15 min"
-    resultat: "WER 0,232 → 0,181 (−0,051 ± 0,004, 3 graines)"
+    resultat: "WER 0,232 → 0,181 (−0,051 ± 0,004, 3 graines) ; Gemma 4 E4B sans entraînement 0,284 ± 0,018, soit 0,10 de plus que le Whisper fine-tuné, net sur chaque graine"
     reserve: "anglais lu (LibriSpeech) 0,034 → 0,041 ; décodage de référence de Whisper nécessaire contre les boucles de répétition"
     prerequis: {gpu: conseille, extras: [torchcodec]}
 
@@ -424,13 +424,13 @@ exemples:
 
   - chemin: 05-rl-en-ligne
     statut: non-prouve
-    tentatives: 1
+    tentatives: 2
     fait: "RL (DAPO) sur 800 problèmes de GSM8K : le modèle est récompensé quand sa réponse finale est juste, sans solution rédigée."
     duree_test: "21 s"
-    duree_complet: "1 h 05"
-    resultat: "GSM8K (n = 1 319) : 0,411 → 0,465 (p = 0,0002) ; non-régression 0,955 → 0,955"
-    reserve: "une graine et aucun témoin (SFT à volume égal, récompense aléatoire) ; le départ à 0,411 est sous le chiffre publié pour ce modèle, peut-être par troncature à 512 tokens ou repli sur le dernier nombre du texte : le gain pourrait être un gain de format, pas de raisonnement"
-    piste: "3 graines, témoin SFT à volume égal, part des sorties avec « Answer: » avant et après, gains recalculés en extraction stricte."
+    duree_complet: "2 h par graine"
+    resultat: "GSM8K (n = 1 319, 3 graines), notation souple : 0,411 → 0,487 ± 0,010, net sur chaque graine ; témoin SFT par rejet à budget de génération égal 0,337 ± 0,010 ; exactitude stricte 0 partout"
+    reserve: "aucune réponse, avant comme après, ne contient la ligne « Answer: N » : le critère strict n'est pas atteint, le gain souple ne distingue pas un gain de raisonnement d'un gain de présentation ; non-régression arithmétique −0,005 en moyenne, jusqu'à −0,035 sur une graine (non significatif), au-delà de la marge de 0,02"
+    piste: "À étudier en profondeur avant tout nouveau calcul : exactitude stricte mesurable (ligne « Answer: N » demandée à tous les bras), non-régression sur plus de questions, calcul plus court."
     prerequis: {gpu: requis, api: true}
   - chemin: 05-rl-en-ligne/variantes/modele-recompense
     statut: demontre
@@ -443,13 +443,13 @@ exemples:
 
   - chemin: 06-distillation
     statut: non-prouve
-    tentatives: 1
+    tentatives: 2
     fait: "Qwen2.5-3B-Instruct résout des problèmes de GSM8K ; Qwen2.5-0.5B-Instruct est entraîné sur ses solutions justes. Témoin : même entraînement sur les solutions humaines du jeu."
     duree_test: "16 s"
     duree_complet: "1 h 30"
-    resultat: "GSM8K (n = 1 319) : élève 0,411 → 0,451 ; témoin solutions humaines 0,302 ; enseignant 0,760"
-    reserve: "gain de 4 points sur une graine, l'élève reste loin de l'enseignant ; le témoin « solutions humaines » (0,302) est sous le départ : il montre que le style très court dégrade, pas que la distillation apporte ; non-régression 0,955 → 0,915"
-    piste: "Témoin de même style (auto-distillation filtrée), 3 graines."
+    resultat: "GSM8K (n = 1 319), élève Qwen2.5-0.5B de base, 1 graine : 0,363 → 0,489 distillé (+0,126, net) ; auto-distillation 0,378 ; solutions humaines 0,338 ; enseignant 0,760 ; non-régression 0,478 → 0,947"
+    reserve: "AVERTISSEMENT : critère non atteint (l'auto-distillation ne dépasse pas nettement le départ, +0,015, alors que le critère l'exige) ; une seule graine mesurée"
+    piste: "Critère centré sur distillation contre auto-distillation et contre le départ, sur 3 graines neuves."
     prerequis: {gpu: requis}
   - chemin: 06-distillation/variantes/encodeur-classification
     statut: demontre
@@ -480,14 +480,13 @@ exemples:
     piste: "Fusionner deux compétences d'une même base Qwen2.5-0.5B (routage banking77 et RL GSM8K), mesurer chaque compétence avec ses sources et un témoin, 3 graines."
     prerequis: {gpu: conseille}
   - chemin: 08-fusion-modeles/variantes/deux-competences
-    statut: a-reexaminer
-    tentatives: 3
-    fait: "Fusionne deux spécialistes de Qwen2.5-0.5B-Instruct (routage de messages bancaires ; raisonnement GSM8K, entraîné sur les solutions justes de Qwen2.5-3B-Instruct) par fusion linéaire, arithmétique des tâches, TIES et DARE-TIES, 3 graines."
-    duree_complet: "1 h 40"
-    resultat: "GSM8K (1 319 problèmes, 3 graines), arithmétique des tâches : routage 0,840 (spécialiste 0,837, base 0,226) et raisonnement souple 0,443 (spécialiste 0,465, base 0,374), net contre la base sur chaque graine ; raisonnement strict 0,291 (base 0,175)"
-    reserve: "AVERTISSEMENT : trois tentatives sans preuve ; la fusion garde tout le gain de routage mais seulement environ trois quarts de celui du raisonnement (0,443 contre 0,465 pour le spécialiste, base 0,374), un gain de départ trop petit (+0,09) pour que la rétention se mesure sans bruit ; la fusion reste de 0,015 à 0,027 sous le spécialiste, écart significatif sur 1 graine sur 3"
+    statut: demontre
+    tentatives: 5
+    fait: "Fusionne deux spécialistes de Qwen2.5-0.5B-Instruct (routage de messages bancaires ; entités nommées CoNLL-2003) par arithmétique des tâches, avec un poids par compétence choisi sur une validation, sans réentraînement, 3 graines."
+    duree_complet: "2 h 30"
+    resultat: "3 graines, n = 1 000 par compétence : routage 0,810 (spécialiste 0,840, base 0,236), entités 0,737 (spécialiste 0,770, base 0,062), soit 95 % du gain de chaque spécialiste ; net contre la base et non inférieur au spécialiste (marge de 10 % du gain) sur chaque graine et chaque compétence"
+    reserve: "la fusion reste sous chaque spécialiste (2 à 4 points sur 100), à une graine tout près de la marge en routage ; à poids 1, la marge n'est tenue sur les entités que sur 2 graines sur 3"
     prerequis: {gpu: requis}
-    piste: "Remplacer le raisonnement par une compétence que le petit modèle gagne beaucoup à apprendre (extraction d'entités ou de champs, ou une seconde classification), pour que les deux gains soient grands et la rétention bien conditionnée."
 
   - chemin: 09-edition-connaissances
     statut: demontre
@@ -528,8 +527,13 @@ exemples:
     prerequis: {gpu: requis}
 
   - chemin: 12-extension-contexte/variantes/pose
-    statut: pret-a-tester
+    statut: a-reexaminer
+    tentatives: 1
     fait: "Fait passer SmolLM-360M de 2 048 à 16 384 tokens de contexte par YaRN (×8) et un entraînement PoSE sur des blocs de 2 048 tokens aux positions espacées, contre un témoin sur les mêmes blocs aux positions consécutives, 3 graines."
+    duree_complet: "35 min (dépistage)"
+    resultat: "dépistage sans entraînement, 1 graine, clé cachée dans du texte varié (n = 100) : à 15 000 tokens, origine 0,12, YaRN ×8 seul 0,80 ; à 8 192, 0,14 contre 1,00"
+    reserve: "AVERTISSEMENT : l'apport de l'entraînement PoSE n'est pas mesuré ; YaRN seul atteint à 15 000 tokens le seuil de 0,80 fixé d'avance, au-delà duquel la tâche est jugée sans marge"
+    piste: "Aucune piste automatique : à investiguer (tâche plus exigeante que la clé unique, ou facteur d'extension supérieur à 8)."
     prerequis: {gpu: requis}
 
   - chemin: 13-extension-vocabulaire
@@ -570,19 +574,24 @@ exemples:
     prerequis: {gpu: facultatif, outils: [llamacpp]}
 
   - chemin: 15-quantification/variantes/qat
-    statut: pret-a-tester
+    statut: non-prouve
+    tentatives: 1
     fait: "Applique la même quantification 4 bits q4_0 (celle de llama.cpp) à Gemma 4 E2B d'origine et à sa version préparée par l'entraînement (QAT) publiée par Google ; compare les deux modèles 4 bits en perte par token et sur GSM8K, appariés."
+    duree_complet: "7 min"
+    resultat: "GSM8K (n = 250) : en 4 bits, original 0,744, QAT 0,768 (+0,024 [−0,028 ; +0,076], non net) ; en bf16, 0,772 pour les deux"
+    reserve: "AVERTISSEMENT : critère non atteint (borne basse du QAT − original à −0,028 pour une marge de −0,02) ; 250 problèmes ne suffisent pas à trancher avec cette marge ; la perte par token sur wikitext, anormalement élevée (4,6 à 5,8) pour les deux modèles, n'est pas exploitée"
+    piste: "Mesurer sur les 1 319 problèmes du test de GSM8K, après avoir compris la perte par token sur texte brut."
     prerequis: {gpu: requis}
 
   - chemin: 16-elagage
-    statut: non-prouve
-    tentatives: 1
+    statut: a-reexaminer
+    tentatives: 3
     fait: "Met à zéro 50 % des poids de Qwen2.5-0.5B-Instruct (Wanda), puis récupère la qualité par distillation sur Wikipédia et sur des conversations du modèle d'origine."
     piste: "Un modèle bien plus grand (7-8B) avec un budget de cicatrisation de plusieurs milliards de tokens, sur grosse infra."
     duree_test: "21 s"
     duree_complet: "20 min"
     resultat: "tâche 0,88 → 0,34 → 0,66 (Wanda 50 %) ; 2:4 : 0,38 ; structuré : largeur 0,14, couches 0,09"
-    reserve: "à 0,5B et 1 000 pas de cicatrisation, l'élagage ne paie pas : la tâche ne revient pas"
+    reserve: "AVERTISSEMENT : trois démonstrations de l'élagage d'un petit modèle ont échoué (généraliste cicatrisé, tailles de 0,5B à 7B sans cicatrisation, spécialiste d'une tâche) ; à 0,5B, la compétence ne revient pas assez après cicatrisation"
     prerequis: {gpu: requis}
   - chemin: 16-elagage/variantes/grand-modele
     statut: non-prouve
@@ -594,7 +603,10 @@ exemples:
     piste: "Même protocole à 0,5B, 1,5B et 3B avec cicatrisation par LoRA non fusionné (FORM16-o2)."
     prerequis: {gpu: requis}
   - chemin: 16-elagage/variantes/specialiste
-    statut: pret-a-tester
+    statut: a-reexaminer
+    tentatives: 1
+    resultat: "intentions bancaires (n = 1 000, 1 graine) : spécialiste 0,790 ; largeur 50 % : 0,349 élagué, 0,708 cicatrisé (−0,082 [−0,105 ; −0,059]), 32 % de paramètres en moins ; 8 blocs retirés : 0,017, puis 0,587"
+    reserve: "AVERTISSEMENT : critère non atteint (borne basse à −0,105 pour une marge de −0,02) ; une graine, le critère exigeant un succès sur chacune ; Wanda et 2:4 non mesurés, leur cicatrisation dépasse les 12 Go de GPU ; perplexité hors tâche de 22,5 à 164"
     fait: "Élague un spécialiste du routage de messages bancaires (Qwen2.5-0.5B-Instruct fine-tuné sur banking77) par réduction de largeur, retrait de couches, Wanda et 2:4, puis le cicatrise par distillation depuis lui-même sur des messages de la tâche, 3 graines."
     prerequis: {gpu: requis}
 
@@ -635,11 +647,21 @@ exemples:
     prerequis: {gpu: conseille, api: true}
 
   - chemin: 20-calcul-inference/variantes/speculatif
-    statut: pret-a-tester
+    statut: non-prouve
+    tentatives: 1
+    duree_complet: "1 h 30"
+    resultat: "GSM8K (60 problèmes, 3 graines) : avec l'assistant, la cible 3B va 1,33 fois plus vite (7,1 tokens par passe) mais 40 % des sorties seulement sont identiques ; après fine-tuning de la cible, l'assistant distillé remonte à 5,9 tokens par passe contre 4,5 pour l'assistant d'origine, et 5,8 pour le témoin entraîné sur les solutions humaines"
+    reserve: "AVERTISSEMENT : les deux critères sont manqués (sorties identiques à 40 % pour 95 % attendus ; distillation non distincte du témoin) ; la cause des divergences en bf16 n'est pas établie ; après fine-tuning, l'accélération n'est que de 1,09 avec l'assistant distillé"
+    piste: "Établir la cause des sorties différentes (pénalité de répétition du modèle, précision bf16) sur une paire qui tient en float32."
     fait: "Accélère Qwen2.5-3B-Instruct par décodage spéculatif avec Qwen2.5-0.5B-Instruct, à sortie identique ; après un fine-tuning de la cible, réaligne l'assistant par distillation sur ses sorties, contre un témoin entraîné sur les solutions humaines, 3 graines."
     prerequis: {gpu: requis}
 
   - chemin: 20-calcul-inference/variantes/reflexion
-    statut: pret-a-tester
-    fait: "Compare, sur GSM8K, la réflexion de Gemma 4 E4B (4 bits, vLLM) au glouton et au vote sur plusieurs réponses courtes au même coût en tokens, 3 graines."
+    statut: non-prouve
+    tentatives: 1
+    fait: "Compare, sur GSM8K, la réflexion de Gemma 4 E2B (4 bits, vLLM) au glouton et au vote sur plusieurs réponses courtes au même coût en tokens, 3 graines."
+    duree_complet: "55 min"
+    resultat: "GSM8K (n = 500, 3 graines) : glouton 0,890, réflexion 0,904 (+0,014 en moyenne ; 0,000, +0,032 et +0,010 selon la graine) pour 2,6 fois plus de tokens ; vote sur 16 réponses 0,916 pour 17 fois plus"
+    reserve: "AVERTISSEMENT : critère non atteint (réflexion − glouton net sur une graine sur 3) ; le glouton, déjà à 0,89, laisse peu de marge ; à coût égal le vote ne dispose que de 2 réponses, ce qui revient à n'en lire qu'une ; sur les mêmes problèmes, le glouton varie de 0,880 à 0,896 d'une exécution à l'autre"
+    piste: "Mesurer sur des problèmes plus difficiles, où le glouton est nettement plus bas et le vote à coût égal dispose d'au moins 3 réponses."
     prerequis: {gpu: requis}

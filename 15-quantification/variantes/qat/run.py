@@ -35,6 +35,7 @@ def q4_0(w: torch.Tensor) -> torch.Tensor:
     return ((q - 8) * d.half().float()).reshape(lignes, colonnes).to(w.dtype)
 
 
+@torch.no_grad()
 def quantifier(model) -> int:
     """q4_0 sur les couches linéaires du décodeur de texte (attention et MLP) ; renvoie le nombre de poids quantifiés."""
     n = 0
@@ -62,11 +63,13 @@ def charger(cfg, nom):
 
 @torch.no_grad()
 def pertes_par_texte(model, tok, textes, longueur) -> list[float]:
-    """Perte moyenne par token de chaque texte (la perplexité en est l'exponentielle)."""
+    """Perte moyenne par token de chaque texte (la perplexité en est l'exponentielle). Chaque texte commence par le
+    token de début de séquence, que le tokenizer de Gemma n'ajoute pas de lui-même et sans lequel le modèle est perdu."""
     dev = modeles.appareil()
     res = []
     for t in textes:
-        ids = tok(t, return_tensors="pt", truncation=True, max_length=longueur)["input_ids"].to(dev)
+        ids = tok(tok.bos_token + t, return_tensors="pt", truncation=True, max_length=longueur,
+                  add_special_tokens=False)["input_ids"].to(dev)
         logits = model(input_ids=ids).logits[0, :-1].float()
         res.append(torch.nn.functional.cross_entropy(logits, ids[0, 1:]).item())
     return res

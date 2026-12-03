@@ -1,11 +1,13 @@
 # Réflexion contre vote, à coût égal — poste local (GPU 12 Go, vLLM)
-# Gemma 4 E4B en 4 bits (version QAT pour vLLM) : la réflexion s'active par le gabarit de conversation.
-modele: google/gemma-4-E4B-it-qat-w4a16-ct
+# Gemma 4 E2B en 4 bits (version QAT pour vLLM, environ 7,5 Gio en mémoire GPU) : la réflexion s'active par le gabarit
+# de conversation.
+modele: google/gemma-4-E2B-it-qat-w4a16-ct
 vllm:
   python: .venv-vllm/bin/python
   max_model_len: 8192
-  gpu_memory_utilization: 0.85
-  options_llm: {limit_mm_per_prompt: {image: 0, audio: 0}}   # texte seul : pas de mémoire réservée aux images et au son
+  gpu_memory_utilization: 0.90
+  # texte seul, et lots limités : les activations et les graphes CUDA laissent de la place au cache KV
+  options_llm: {limit_mm_per_prompt: {image: 0, audio: 0}, max_num_seqs: 32, max_num_batched_tokens: 2048}
 
 donnees: {source: gsm8k}
 consigne: "Solve the problem, then end with a line of the form 'Answer: <number>'."
@@ -23,6 +25,5 @@ n_echantillons: 16
 critere: {}
 
 quick:
-  modele: google/gemma-4-E2B-it-qat-w4a16-ct
   evaluation: {n: 4, max_new_tokens: 128, max_new_tokens_reflexion: 512}
   n_echantillons: 2

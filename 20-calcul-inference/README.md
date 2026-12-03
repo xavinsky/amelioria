@@ -139,11 +139,37 @@ python run.py --set modele.api_base=http://localhost:8000/v1 --set modele.nom=Qw
 
 ### Décodage spéculatif : aller plus vite sans changer les réponses
 
-[`variantes/speculatif`](variantes/speculatif) (prête à tester) : Qwen2.5-0.5B-Instruct propose des tokens, Qwen2.5-3B-Instruct les vérifie en une passe et garde ceux qu'il aurait choisis (`assistant_model` de transformers) ; en glouton, la sortie est celle de la cible seule. Mesures prompt par prompt sur 60 problèmes GSM8K : temps par token, tokens acceptés par passe de la cible, part des sorties identiques. Après un fine-tuning de la cible (LoRA fusionné sur les solutions humaines, au style très court), l'assistant d'origine ne prédit plus ses tokens ; il est réaligné par distillation sur les sorties de la cible fine-tunée (DistillSpec), contre un témoin entraîné sur les solutions humaines des mêmes questions ; 3 graines. Critère fixé avant la mesure (section `critere`) : accélération nette avec au moins 95 % de sorties identiques et sans écart d'exactitude ; après réalignement, tokens par passe nettement au-dessus de l'assistant d'origine et du témoin. C'est le principe des assistants MTP de Gemma 4.
+[`variantes/speculatif`](variantes/speculatif) (non prouvée) : Qwen2.5-0.5B-Instruct propose des tokens, Qwen2.5-3B-Instruct les vérifie en une passe et garde ceux qu'il aurait choisis (`assistant_model` de transformers) ; en glouton, la sortie est celle de la cible seule. Mesures prompt par prompt sur 60 problèmes GSM8K : temps par token, tokens acceptés par passe de la cible, part des sorties identiques. Après un fine-tuning de la cible (LoRA fusionné sur les solutions humaines, au style très court), l'assistant d'origine ne prédit plus ses tokens ; il est réaligné par distillation sur les sorties de la cible fine-tunée (DistillSpec), contre un témoin entraîné sur les solutions humaines des mêmes questions ; 3 graines. Critère fixé avant la mesure (section `critere`) : accélération nette avec au moins 95 % de sorties identiques et sans écart d'exactitude ; après réalignement, tokens par passe nettement au-dessus de l'assistant d'origine et du témoin. C'est le principe des assistants MTP de Gemma 4.
+
+| Cible | Assistant | Tokens par passe | Accélération | Sorties identiques à la cible seule | Exactitude (60 problèmes) |
+|---|---|---|---|---|---|
+| d'origine | aucun | 1,0 | 1 | | 0,550 |
+| d'origine | d'origine | 7,1 | 1,33 ± 0,03 | 40 % | 0,617 (écart non net) |
+| fine-tunée | aucun | 1,0 | 1 | | 0,717 ± 0,017 |
+| fine-tunée | d'origine | 4,5 | 0,97 ± 0,03 | 67 % | 0,700 |
+| fine-tunée | distillé | 5,9 ± 0,1 | 1,09 ± 0,02 | 66 % | 0,700 ± 0,033 |
+| fine-tunée | témoin (solutions humaines) | 5,8 ± 0,2 | 1,08 ± 0,03 | 64 % | 0,722 ± 0,035 |
+
+Aucun des deux critères n'est atteint. L'assistant accélère la cible d'origine, mais la sortie diffère sur 60 % des problèmes, sans écart net d'exactitude ; la cause n'est pas établie (pénalité de répétition 1,05 de la configuration du modèle, précision bf16). Après fine-tuning de la cible, réaligner l'assistant augmente nettement les tokens acceptés par passe (+1,3 à +1,6), mais la distillation ne fait pas mieux que le témoin (de +0,01 à +0,13, non net sur chaque graine).
 
 ### Réflexion contre vote, à coût égal
 
-[`variantes/reflexion`](variantes/reflexion) (prête à tester) : Gemma 4 E4B en 4 bits (vLLM, venv `.venv-vllm`) peut réfléchir avant de répondre. Sur les 500 problèmes GSM8K de l'exemple : glouton sans réflexion, réflexion activée, et vote sur autant de réponses courtes qu'il en faut pour égaler les tokens de la réflexion ; 3 graines. Critère fixé avant la mesure : réflexion − glouton net ; l'écart réflexion − vote à coût égal est rapporté quel qu'en soit le sens : il dit où dépenser un budget de calcul à l'inférence.
+[`variantes/reflexion`](variantes/reflexion) (non prouvée) : Gemma 4 E2B en 4 bits (vLLM, venv `.venv-vllm`) peut réfléchir avant de répondre. Sur les 500 problèmes GSM8K de l'exemple : glouton sans réflexion, réflexion activée, et vote sur autant de réponses courtes qu'il en faut pour égaler les tokens de la réflexion ; 3 graines. Critère fixé avant la mesure : réflexion − glouton net ; l'écart réflexion − vote à coût égal est rapporté quel qu'en soit le sens : il dit où dépenser un budget de calcul à l'inférence.
+
+| Stratégie (500 problèmes, 3 graines) | Exactitude | Tokens générés par problème |
+|---|---|---|
+| Glouton sans réflexion | 0,890 ± 0,009 | 330 |
+| Réflexion | 0,904 ± 0,019 | 845 |
+| Vote à coût égal (2 réponses) | 0,885 ± 0,006 | 706 |
+| Vote sur 16 réponses | 0,916 ± 0,005 | 5 658 |
+
+| Écart apparié, par graine (42, 43, 44) | Différence | Intervalle à 95 % |
+|---|---|---|
+| Réflexion − glouton | 0,000 · +0,032 · +0,010 | [−0,022 ; +0,024] · [+0,010 ; +0,056] · [−0,016 ; +0,036] |
+| Réflexion − vote à coût égal | +0,006 · +0,048 · +0,002 | [−0,018 ; +0,030] · [+0,022 ; +0,076] · [−0,020 ; +0,024] |
+| Vote sur 16 − glouton | +0,026 · +0,018 · +0,034 | [+0,006 ; +0,048] · [−0,004 ; +0,040] · [+0,014 ; +0,056] |
+
+Le critère n'est pas atteint : la réflexion ne dépasse nettement le glouton que sur une graine. Le glouton à 0,89 laisse peu de marge sur ces problèmes. À coût égal, le vote ne porte que sur 2 réponses, et un désaccord à 2 revient à garder la première : la comparaison entre réflexion et vote demande une tâche où la réflexion coûte au moins 3 réponses courtes.
 
 ## Paramètres principaux (`config.yaml`)
 

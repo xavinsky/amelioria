@@ -148,6 +148,19 @@ python variantes/encodeur-classification/run.py                 # RoBERTa-base S
 - **Qui rédige les solutions compte plus que leur justesse** : les solutions humaines de GSM8K sont justes mais très courtes (« Ben's iPhone is 2 * 1 year = 2 years old… »). L'élève qui les imite cesse de raisonner pas à pas et chute à 0,30. Les solutions de l'enseignant, détaillées dans le style des modèles Qwen, le font progresser : +15 points par rapport au témoin.
 - C'est la recette des petits modèles de raisonnement (DeepSeek-R1-Distill, Qwen2.5-Math) : faire rédiger un modèle fort, garder ce qui est vérifié juste, entraîner le petit dessus.
 
+### Élève de base, témoin de même style
+
+Élève Qwen2.5-0.5B **de base** (demandes « Question: … Answer: », départ mesuré avec 4 exemples en tête), même enseignant ; témoin de même style : l'élève entraîné sur ses propres solutions justes (auto-distillation) ; non-régression sur 1 000 problèmes d'arithmétique ; 1 graine.
+
+| | GSM8K (1 319) | Non-régression |
+|---|---|---|
+| Départ | 0,363 | 0,478 |
+| Auto-distillation (1 837 solutions) | 0,378 | 0,891 |
+| Solutions humaines (2 486) | 0,338 | 0,882 |
+| **Distillé** | **0,489** | **0,947** |
+
+Écarts appariés : distillé − départ +0,126 [+0,096 ; +0,155] ; distillé − auto-distillation +0,111 [+0,082 ; +0,139] ; auto-distillation − départ +0,015 [−0,011 ; +0,041], non net. Le critère fixé avant la mesure demande distillation > auto-distillation > départ sur chaque graine : il n'est pas atteint. La distillation dépasse nettement les deux, sur une graine.
+
 ## Variantes
 
 ### Variante encodeur : distiller un classifieur
