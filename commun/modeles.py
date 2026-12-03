@@ -186,6 +186,19 @@ def generer(model, tok, prompts: list[str], max_new_tokens: int = 64, temperatur
     return [s[0] for s in sorties] if n == 1 else sorties
 
 
+def part_memoire_vllm(demandee: float) -> float:
+    """Part de la mémoire GPU à demander à vLLM : il exige qu'elle soit libre au démarrage. Le cache de ce processus
+    est d'abord rendu, puis la demande est ramenée à ce qui reste, moins une marge."""
+    import gc
+
+    if not torch.cuda.is_available():
+        return demandee
+    gc.collect()
+    torch.cuda.empty_cache()
+    libre, total = torch.cuda.mem_get_info()
+    return round(min(demandee, max(0.1, libre / total - 0.05)), 2)
+
+
 def generer_vllm(modele: str, prompts: list[str], python: str, max_new_tokens: int = 64, temperature: float = 0.0, n: int = 1,
                  top_p: float = 1.0, graine: int = 0, texte_brut: bool = True, avec_tokens: bool = False, **reglages):
     """Même contrat que `generer` (list[str] pour n=1, sinon list[list[str]]), par vLLM dans un processus du venv `python`.

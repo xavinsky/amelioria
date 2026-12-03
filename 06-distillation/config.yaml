@@ -13,10 +13,14 @@ amorce:                             # élève de base : exemples few-shot en tê
 
 mode: sequence                      # sequence | logits | on_policy
 temoin: true                        # sequence : même élève entraîné sur les solutions humaines du jeu, mêmes questions
-temoin_auto:                        # sequence : même élève entraîné sur ses propres solutions justes (auto-distillation),
-  activer: false                    #   autant d'exemples que l'enseignant : même style, solutions moins bonnes
+temoin_auto:                        # sequence : même élève entraîné sur ses propres solutions justes (auto-distillation) ;
+  activer: false                    #   les deux corpus sont ramenés au même nombre d'exemples (le plus petit des deux)
   k: 4                              # réponses échantillonnées par question ; la première juste est gardée
   temperature: 0.8
+  vllm:                             # génération de ces solutions par vLLM (null = transformers, bien plus long)
+    python: null                    # interpréteur du venv de vLLM, ex. .venv-vllm/bin/python
+    memoire_gpu: 0.8
+    dtype: bfloat16
 
 kd:
   temperature: 2.0                  # adoucit les distributions : transmet les « presque bonnes » réponses

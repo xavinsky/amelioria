@@ -2,7 +2,7 @@
 
 Gemma 4 peut réfléchir avant de répondre (réflexion activée par le gabarit de conversation) : une seule réponse,
 longue. L'exemple 20 dépense le calcul autrement : plusieurs réponses courtes et un vote. Les deux sont mesurés sur les
-mêmes problèmes GSM8K, et le vote est pris sur autant de réponses qu'il en faut pour égaler les tokens de la réflexion.
+mêmes problèmes de mathématiques (MATH-500, réponses numériques), et le vote est pris sur autant de réponses qu'il en faut pour égaler les tokens de la réflexion.
 Coût = tokens générés (la génération domine le temps). Génération par vLLM, dans son propre venv.
 """
 
@@ -25,9 +25,10 @@ def reponse_finale(texte: str) -> str:
     return re.sub(r"<\|?[a-z_]+\|?>", "", texte.rsplit(FIN_REFLEXION, 1)[-1]).strip()
 
 
-def vote(textes):
-    nombres = [n for n in (donnees.extraire_nombre(reponse_finale(t)) for t in textes) if n is not None]
-    return collections.Counter(nombres).most_common(1)[0][0] if nombres else ""
+def vote(textes) -> str:
+    """Valeur la plus fréquente parmi les réponses lues (vide si aucune)."""
+    valeurs = [v for v in (donnees.extraire_valeur(reponse_finale(t)) for t in textes) if v is not None]
+    return repr(collections.Counter(valeurs).most_common(1)[0][0]) if valeurs else ""
 
 
 def main():
@@ -46,15 +47,18 @@ def main():
                                     gpu_memory_utilization=v.gpu_memory_utilization, max_model_len=v.max_model_len,
                                     options_llm=v.get("options_llm"), **autres)
 
-    ok = lambda t, q: evaluation.correct(reponse_finale(t), q["cible"], "nombre")
+    ok = lambda t, q: evaluation.correct(reponse_finale(t), q["cible"], ev.mode)
+    juste = lambda textes, q: evaluation.correct(f"Answer: {vote(textes)}", q["cible"], ev.mode) if vote(textes) else False
+    tronquee = lambda tokens, maximum: round(sum(n >= maximum for n in tokens) / len(tokens), 4)
     res = {}
     textes, tokens = reprise.etape("glouton", lambda: generer(False, ev.max_new_tokens))
-    res["glouton"] = {**preuve.taux([ok(t, q) for t, q in zip(textes, qs)]), "tokens_moyens": round(sum(tokens) / len(tokens), 1)}
+    res["glouton"] = {**preuve.taux([ok(t, q) for t, q in zip(textes, qs)]), "tokens_moyens": round(sum(tokens) / len(tokens), 1),
+                      "part_tronquee": tronquee(tokens, ev.max_new_tokens)}
 
-    textes, tokens = reprise.etape("reflexion", lambda: generer(True, ev.max_new_tokens_reflexion, temperature=e.temperature,
+    textes, tokens = reprise.etape("reflexion", lambda: generer(True, ev.max_new_tokens, temperature=e.temperature,
                                                                  top_p=e.top_p, top_k=e.top_k))
     res["reflexion"] = {**preuve.taux([ok(t, q) for t, q in zip(textes, qs)]), "tokens_moyens": round(sum(tokens) / len(tokens), 1),
-                        "part_tronquee": round(sum(n >= ev.max_new_tokens_reflexion for n in tokens) / len(tokens), 4),
+                        "part_tronquee": tronquee(tokens, ev.max_new_tokens),
                         "exemple": textes[0][-600:]}
 
     N = cfg.n_echantillons
@@ -62,11 +66,12 @@ def main():
                                                                   top_p=e.top_p, top_k=e.top_k))
     moyenne_ech = sum(map(sum, tok_ech)) / (N * len(qs))
     k = max(1, min(N, round(res["reflexion"]["tokens_moyens"] / moyenne_ech)))   # réponses de même coût que la réflexion
-    res["vote_cout_egal"] = {**preuve.taux([vote(r[:k]) == q["cible"] for r, q in zip(ech, qs)]), "k": k,
+    res["vote_cout_egal"] = {**preuve.taux([juste(r[:k], q) for r, q in zip(ech, qs)]), "k": k,
                              "tokens_moyens": round(sum(sum(t[:k]) for t in tok_ech) / len(qs), 1)}
-    res["vote_N"] = {**preuve.taux([vote(r) == q["cible"] for r, q in zip(ech, qs)]), "k": N,
+    res["vote_N"] = {**preuve.taux([juste(r, q) for r, q in zip(ech, qs)]), "k": N,
+                     "part_tronquee": tronquee([n for t in tok_ech for n in t], ev.max_new_tokens),
                      "tokens_moyens": round(sum(map(sum, tok_ech)) / len(qs), 1),
-                     "courbe": {f"k={j}": round(sum(vote(r[:j]) == q["cible"] for r, q in zip(ech, qs)) / len(qs), 4)
+                     "courbe": {f"k={j}": round(sum(juste(r[:j], q) for r, q in zip(ech, qs)) / len(qs), 4)
                                 for j in (1, 2, 4, 8, 16, 32) if j <= N}}
 
     ecarts = {"reflexion_moins_glouton": preuve.difference_appariee(res["glouton"]["succes"], res["reflexion"]["succes"]),

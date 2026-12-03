@@ -85,5 +85,14 @@ class DistillationTopK(unittest.TestCase):
         self.assertTrue(torch.equal(a[3]["top_idx"], b[3]["top_idx"]))
 
 
+class ReponseNumerique(unittest.TestCase):
+    def test_mode_valeur(self):
+        from commun import evaluation
+        self.assertTrue(evaluation.correct("Answer: 0.5", "0.5", "valeur"))
+        self.assertTrue(evaluation.correct("the total is 1,250", "1250", "valeur"))
+        self.assertFalse(evaluation.correct("Answer: 3.5", "3", "valeur"))
+        self.assertFalse(evaluation.correct("no idea", "3", "valeur"))
+
+
 if __name__ == "__main__":
     unittest.main()

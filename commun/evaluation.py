@@ -14,6 +14,9 @@ from . import donnees, modeles, preuve
 def correct(sortie: str, cible: str, mode: str) -> bool:
     if mode == "nombre":
         return donnees.extraire_nombre(sortie) == str(cible).strip()
+    if mode == "valeur":   # réponse numérique, décimales comprises
+        v = donnees.extraire_valeur(sortie)
+        return v is not None and math.isclose(v, float(cible), rel_tol=1e-6, abs_tol=1e-6)
     if mode == "etiquette":
         return donnees.intention(premiere_ligne(sortie)) == donnees.intention(str(cible))
     if mode == "contient":

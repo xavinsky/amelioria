@@ -139,7 +139,22 @@ python run.py --set modele.api_base=http://localhost:8000/v1 --set modele.nom=Qw
 
 ### Décodage spéculatif : aller plus vite sans changer les réponses
 
-[`variantes/speculatif`](variantes/speculatif) (non prouvée) : Qwen2.5-0.5B-Instruct propose des tokens, Qwen2.5-3B-Instruct les vérifie en une passe et garde ceux qu'il aurait choisis (`assistant_model` de transformers) ; en glouton, la sortie est celle de la cible seule. Mesures prompt par prompt sur 60 problèmes GSM8K : temps par token, tokens acceptés par passe de la cible, part des sorties identiques. Après un fine-tuning de la cible (LoRA fusionné sur les solutions humaines, au style très court), l'assistant d'origine ne prédit plus ses tokens ; il est réaligné par distillation sur les sorties de la cible fine-tunée (DistillSpec), contre un témoin entraîné sur les solutions humaines des mêmes questions ; 3 graines. Critère fixé avant la mesure (section `critere`) : accélération nette avec au moins 95 % de sorties identiques et sans écart d'exactitude ; après réalignement, tokens par passe nettement au-dessus de l'assistant d'origine et du témoin. C'est le principe des assistants MTP de Gemma 4.
+[`variantes/speculatif`](variantes/speculatif) (non prouvée) : Qwen2.5-0.5B-Instruct propose des tokens, la cible les vérifie en une passe et garde ceux qu'elle aurait choisis (`assistant_model` de transformers) ; en glouton, la sortie est censée être celle de la cible seule, seul le temps change. C'est le principe des assistants MTP de Gemma 4. Mesures prompt par prompt sur GSM8K, 3 graines.
+
+**Ce que la mesure ne prouve pas** : un gain utile en production. Les sorties ne sont identiques qu'en float32, et la cible assistée en float32 reste plus lente que la cible seule en bf16.
+
+**Gain utile en production** (`python run.py`) : Qwen2.5-3B-Instruct assisté en bf16, les 1 319 problèmes de test de GSM8K, temps de la cible seule et assistée pris prompt par prompt en alternant l'ordre. La mesure porte sur la latence d'une requête, un prompt à la fois ; elle ne dit rien du débit d'un serveur qui traite des lots. Critère fixé avant la mesure (section `critere`) : temps par token nettement plus bas, accélération d'au moins 1,2 et exactitude équivalente (perte exclue au-delà de 3 points).
+
+**Identité des sorties** (`python run.py --config config-identite.yaml` : Qwen2.5-1.5B-Instruct, sans pénalité de répétition, 200 problèmes par graine). Critère fixé avant la mesure : en float32, temps par token nettement plus bas avec l'assistant, au moins 95 % de sorties identiques, exactitude sans écart net. Il est atteint sur les 3 graines.
+
+| Précision de la cible | Secondes par token, seule | Secondes par token, assistée | Accélération | Sorties identiques | Exactitude |
+|---|---|---|---|---|---|
+| float32 | 0,0141 à 0,0147 | 0,0114 à 0,0118 | ×1,22 à ×1,25 | 100 % | 0,62 à 0,68, sans écart net |
+| bf16 | 0,0081 à 0,0085 | 0,0099 à 0,0101 | ×0,80 à ×0,84 | 42 à 49 % | sans écart net |
+
+En bf16, l'écart de logits médian à la première divergence est nul sur deux graines : la moitié au moins des divergences au token concerné sont des ex aequo dans cette précision.
+
+**Cible 3B et réalignement** (`python run.py --config config-realignement.yaml` : Qwen2.5-3B-Instruct en bf16, 60 problèmes par graine). Après un fine-tuning de la cible (LoRA fusionné sur les solutions humaines, au style très court), l'assistant d'origine ne prédit plus ses tokens ; il est réaligné par distillation sur les sorties de la cible fine-tunée (DistillSpec), contre un témoin entraîné sur les solutions humaines des mêmes questions. Les 3 graines lisent les mêmes 60 problèmes de test : sur la cible d'origine, elles répètent une seule mesure. Critère fixé avant la mesure : accélération nette avec au moins 95 % de sorties identiques et sans écart d'exactitude ; après réalignement, tokens par passe nettement au-dessus de l'assistant d'origine et du témoin. Aucune des deux parties n'est atteinte.
 
 | Cible | Assistant | Tokens par passe | Accélération | Sorties identiques à la cible seule | Exactitude (60 problèmes) |
 |---|---|---|---|---|---|
@@ -150,11 +165,11 @@ python run.py --set modele.api_base=http://localhost:8000/v1 --set modele.nom=Qw
 | fine-tunée | distillé | 5,9 ± 0,1 | 1,09 ± 0,02 | 66 % | 0,700 ± 0,033 |
 | fine-tunée | témoin (solutions humaines) | 5,8 ± 0,2 | 1,08 ± 0,03 | 64 % | 0,722 ± 0,035 |
 
-Aucun des deux critères n'est atteint. L'assistant accélère la cible d'origine, mais la sortie diffère sur 60 % des problèmes, sans écart net d'exactitude ; la cause n'est pas établie (pénalité de répétition 1,05 de la configuration du modèle, précision bf16). Après fine-tuning de la cible, réaligner l'assistant augmente nettement les tokens acceptés par passe (+1,3 à +1,6), mais la distillation ne fait pas mieux que le témoin (de +0,01 à +0,13, non net sur chaque graine).
+Réaligner l'assistant augmente nettement les tokens acceptés par passe (+1,3 à +1,6), mais la distillation ne fait pas mieux que le témoin (de +0,01 à +0,13, non net sur chaque graine).
 
 ### Réflexion contre vote, à coût égal
 
-[`variantes/reflexion`](variantes/reflexion) (non prouvée) : Gemma 4 E2B en 4 bits (vLLM, venv `.venv-vllm`) peut réfléchir avant de répondre. Sur les 500 problèmes GSM8K de l'exemple : glouton sans réflexion, réflexion activée, et vote sur autant de réponses courtes qu'il en faut pour égaler les tokens de la réflexion ; 3 graines. Critère fixé avant la mesure : réflexion − glouton net ; l'écart réflexion − vote à coût égal est rapporté quel qu'en soit le sens : il dit où dépenser un budget de calcul à l'inférence.
+[`variantes/reflexion`](variantes/reflexion) (non prouvée) : Gemma 4 E2B en 4 bits (vLLM, venv `.venv-vllm`) peut réfléchir avant de répondre. `config.yaml` mesure les 318 problèmes à réponse numérique de MATH-500, avec la même limite de longueur dans les trois modes ; les résultats ci-dessous portent sur les 500 problèmes GSM8K de l'exemple (`--set donnees.source=gsm8k --set evaluation.n=500 --set evaluation.mode=nombre`) : glouton sans réflexion, réflexion activée, et vote sur autant de réponses courtes qu'il en faut pour égaler les tokens de la réflexion ; 3 graines. Critère fixé avant la mesure : réflexion − glouton net ; l'écart réflexion − vote à coût égal est rapporté quel qu'en soit le sens : il dit où dépenser un budget de calcul à l'inférence.
 
 | Stratégie (500 problèmes, 3 graines) | Exactitude | Tokens générés par problème |
 |---|---|---|

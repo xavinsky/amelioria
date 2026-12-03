@@ -51,6 +51,59 @@ def charger_eleve(cfg):
     return model, tok
 
 
+def solutions_propres(cfg, prompts: list[str], tok) -> list[list[str]]:
+    """`k` solutions échantillonnées par l'élève de départ pour chaque question : par vLLM si `temoin_auto.vllm.python`
+    est renseigné (bien plus rapide, chaque suite s'arrêtant seule), sinon par transformers."""
+    ta, v = cfg.temoin_auto, cfg.temoin_auto.get("vllm") or {}
+    reglages = dict(max_new_tokens=cfg.evaluation.max_new_tokens, temperature=ta.temperature, n=ta.k)
+    if v.get("python"):
+        return modeles.generer_vllm(cfg.eleve.nom, prompts, v["python"], graine=cfg.graine, texte_brut=not modeles.a_chat_template(tok),
+                                    gpu_memory_utilization=modeles.part_memoire_vllm(v.get("memoire_gpu", 0.8)),
+                                    dtype=v.get("dtype", "bfloat16"), **reglages)
+    el, tk = charger_eleve(cfg)
+    sorties = modeles.generer(el, tk, prompts, batch=cfg.generation.batch // ta.k or 1, **reglages)
+    del el
+    gc.collect()
+    torch.cuda.empty_cache()
+    return sorties
+
+
+def corpus_auto(cfg, questions: list[dict], amorce: str | None) -> list[dict]:
+    """Corpus d'auto-distillation : pour chaque question que l'élève de départ résout, sa première solution juste
+    (toutes ses premières solutions sans filtrage)."""
+    tk = modeles.charger_tokenizer(cfg.eleve.nom)
+    if cfg.eleve.get("format_texte"):
+        tk.chat_template = None
+    propres = solutions_propres(cfg, [modeles.prompt_texte(tk, q["question"], amorce) for q in questions], tk)
+    res = []
+    for q, rs in zip(questions, propres):
+        justes = [r for r in rs if not cfg.generation.filtrer or evaluation.correct(r, q["cible"], cfg.evaluation.mode)]
+        if justes:
+            res.append({"question": q["question"], "reponse": justes[0].strip(), "cible": q["cible"]})
+    return res
+
+
+def a_nombre_egal(corpus: list[dict], auto: list[dict], graine: int) -> tuple[list[dict], list[dict]]:
+    """Tire au hasard, dans le plus grand des deux corpus, autant d'exemples qu'en a le plus petit."""
+    n = min(len(corpus), len(auto))
+    return tuple(random.Random(graine).sample(c, n) for c in (corpus, auto))
+
+
+def critere(avant: dict, apres: dict, temoin: dict) -> dict:
+    """Condition exigée de chaque graine : la distillation nettement au-dessus de l'auto-distillation et du départ.
+    Le gain et la perte de non-régression, jugés en moyenne sur les graines, sont rapportés à côté."""
+    depart = preuve.difference_appariee(avant["tache"]["succes"], apres["tache"]["succes"])
+    auto = temoin["distille_contre_auto"]
+    res = {"atteint": int(depart["ic95"][0] > 0 and auto["ic95"][0] > 0), "gain_contre_depart": depart["difference"],
+           "gain_contre_auto": auto["difference"]}
+    if "non_regression" in avant:
+        nr = preuve.difference_appariee(avant["non_regression"]["succes"], apres["non_regression"]["succes"])
+        res |= {"perte_non_regression": -nr["difference"], "perte_non_regression_borne_haute": -nr["ic95"][0]}
+    print(f"[critère] distillation − départ {depart['difference']:+.3f} {depart['ic95']}, − auto-distillation {auto['difference']:+.3f} "
+          f"{auto['ic95']} -> {'atteint' if res['atteint'] else 'non atteint'}")
+    return res
+
+
 def main():
     cfg = config.charger(__file__)
     eleve, tok = charger_eleve(cfg)
@@ -79,6 +132,13 @@ def main():
             print("[distillation] aucune réponse juste de l'enseignant : rien à distiller (enseignant plus fort ou generation.filtrer=false)")
             rapport.enregistrer(cfg, enseignant=ref_enseignant, avant=avant, mode=cfg.mode, reponses_conservees=0)
             return
+        resolues = len(corpus)
+        if cfg.get("temoin_auto", {}).get("activer"):
+            gc.collect()
+            torch.cuda.empty_cache()
+            auto = corpus_auto(cfg, questions, amorce)
+            print(f"[auto-distillation] solutions justes : élève {len(auto)}, enseignant {len(corpus)} -> {min(len(auto), len(corpus))} chacun")
+            corpus, auto = a_nombre_egal(corpus, auto, cfg.graine)
         trainer = entrainement.sft(eleve, tok, entrainement.exemples_sft(tok, corpus), e, cfg.sortie, max_length=e.max_length)
     elif cfg.mode == "logits":
         trainer = TrainerKD(
@@ -127,29 +187,15 @@ def main():
             res = entrainer_temoin("temoin", [q for q in questions if q["question"] in retenues])
             temoin |= {"temoin": res, "distille_contre_temoin": preuve.difference_appariee(res["tache"]["succes"], apres["tache"]["succes"])}
         if cfg.get("temoin_auto", {}).get("activer"):
-            # Auto-distillation : l'élève de départ rédige lui-même, même filtrage, même nombre d'exemples que l'enseignant.
-            # Même style « modèle Qwen » que l'enseignant : l'écart restant vient de la qualité des solutions.
-            el, tk = charger_eleve(cfg)
-            ta = cfg.temoin_auto
-            propres = modeles.generer(el, tk, [modeles.prompt_texte(tk, q["question"], amorce) for q in questions],
-                                      max_new_tokens=cfg.evaluation.max_new_tokens, temperature=ta.temperature, n=ta.k,
-                                      batch=cfg.generation.batch // ta.k or 1)
-            del el
-            torch.cuda.empty_cache()
-            auto = []
-            for q, rs in zip(questions, propres):
-                justes = [r for r in rs if not cfg.generation.filtrer or evaluation.correct(r, q["cible"], cfg.evaluation.mode)]
-                if justes:
-                    auto.append({"question": q["question"], "reponse": justes[0].strip(), "cible": q["cible"]})
-            random.Random(cfg.graine).shuffle(auto)
-            auto = auto[: len(corpus)]
-            print(f"[auto-distillation] {len(auto)} solutions de l'élève gardées (enseignant : {len(corpus)})")
+            # Auto-distillation : même style « modèle Qwen » que l'enseignant et même nombre d'exemples ; l'écart vient des solutions.
             res = entrainer_temoin("temoin-auto", auto)
             temoin |= {"temoin_auto": res,
                        "distille_contre_auto": preuve.difference_appariee(res["tache"]["succes"], apres["tache"]["succes"]),
                        "auto_contre_avant": preuve.difference_appariee(avant["tache"]["succes"], res["tache"]["succes"])}
+    if "temoin_auto" in temoin:
+        temoin["critere"] = critere(avant, apres, temoin)
     rapport.enregistrer(cfg, avant=avant, apres=apres, **temoin, enseignant=ref_enseignant, mode=cfg.mode,
-                        **({"reponses_conservees": len(corpus)} if cfg.mode == "sequence" else {}))
+                        **({"reponses_conservees": resolues, "exemples_entrainement": len(corpus)} if cfg.mode == "sequence" else {}))
 
 
 if __name__ == "__main__":

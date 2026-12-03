@@ -1,0 +1,46 @@
+# Réalignement de l'assistant après fine-tuning de la cible — poste local (GPU 12 Go) :
+#   python run.py --config config-realignement.yaml
+cible: Qwen/Qwen2.5-3B-Instruct
+assistant: Qwen/Qwen2.5-0.5B-Instruct   # même tokenizer que la cible
+
+precisions: [bfloat16]
+
+donnees: {source: gsm8k, n_train: 1500, n_test: 60}
+systeme: "Solve the problem step by step, then end with a line of the form 'Answer: <number>'."
+
+generation:
+  max_new_tokens: 320             # glouton, un prompt à la fois (le décodage assisté ne prend pas de lot)
+
+# Fine-tuning de la cible (LoRA fusionné) sur les solutions humaines de GSM8K, au style très court : l'assistant
+# d'origine ne prédit plus ses tokens.
+fine_tuning_cible:
+  peft: {r: 16, alpha: 32, dropout: 0.05}
+  entrainement: {max_length: 512, epochs: 1, batch: 4, accumulation: 4, gradient_checkpointing: true, lr: 2.0e-4,
+                 warmup: 10, scheduler: cosine, logging_steps: 20}
+
+# Réalignement de l'assistant (fine-tuning complet), sur les mêmes questions et le même nombre de pas :
+# distillation : les sorties de la cible fine-tunée ; témoin : les solutions humaines sur lesquelles la cible a appris.
+realignement:
+  generation_batch: 32
+  entrainement: {max_length: 512, epochs: 1, batch: 4, accumulation: 4, gradient_checkpointing: true, lr: 1.0e-5,
+                 warmup: 10, scheduler: cosine, logging_steps: 20}
+
+# Critère, fixé avant la mesure. Cible d'origine : temps par token avec l'assistant nettement plus bas que sans,
+# au moins `part_identique` des sorties identiques à la cible seule, exactitude sans écart net. Cible fine-tunée :
+# tokens acceptés par passe de la cible, assistant distillé nettement au-dessus de l'assistant d'origine et du témoin.
+critere:
+  precision: bfloat16
+  part_identique: 0.95
+
+sauvegarder: false
+
+quick:
+  cible: HuggingFaceTB/SmolLM2-360M-Instruct
+  assistant: HuggingFaceTB/SmolLM2-135M-Instruct
+  donnees: {source: gsm8k, n_train: 16, n_test: 3}
+  generation: {max_new_tokens: 32}
+  fine_tuning_cible:
+    entrainement: {max_length: 256, epochs: 1, batch: 4, accumulation: 1, gradient_checkpointing: false, logging_steps: 5}
+  realignement:
+    generation_batch: 8
+    entrainement: {max_length: 256, epochs: 1, batch: 4, accumulation: 1, gradient_checkpointing: false, logging_steps: 5}

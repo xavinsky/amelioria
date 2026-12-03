@@ -159,7 +159,7 @@ python variantes/encodeur-classification/run.py                 # RoBERTa-base S
 | Solutions humaines (2 486) | 0,338 | 0,882 |
 | **Distillé** | **0,489** | **0,947** |
 
-Écarts appariés : distillé − départ +0,126 [+0,096 ; +0,155] ; distillé − auto-distillation +0,111 [+0,082 ; +0,139] ; auto-distillation − départ +0,015 [−0,011 ; +0,041], non net. Le critère fixé avant la mesure demande distillation > auto-distillation > départ sur chaque graine : il n'est pas atteint. La distillation dépasse nettement les deux, sur une graine.
+Écarts appariés : distillé − départ +0,126 [+0,096 ; +0,155] ; distillé − auto-distillation +0,111 [+0,082 ; +0,139] ; auto-distillation − départ +0,015 [−0,011 ; +0,041], non net. Le critère fixé avant la mesure demande distillation > auto-distillation > départ sur chaque graine : il n'est pas atteint. La distillation dépasse nettement les deux, sur une graine, avec plus d'exemples que l'auto-distillation (2 486 contre 1 837) : l'écart entre elles mêle qualité et quantité.
 
 ## Variantes
 

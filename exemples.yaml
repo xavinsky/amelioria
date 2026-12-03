@@ -508,24 +508,25 @@ exemples:
     prerequis: {gpu: requis}
 
   - chemin: 12-extension-contexte
-    statut: a-reexaminer
+    statut: non-prouve
     tentatives: 3
+    relance: FORM12-vpose-o2        # essai planifié : l'exemple repasse à réexaminer s'il échoue
     fait: "Fait passer SmolLM-360M de 2 048 à 8 192 tokens de contexte par YaRN et un court entraînement, 3 graines."
     duree_test: "15 s"
     duree_complet: "45 min"
     resultat: "clé cachée dans du texte varié à 4 096 tokens 0,07 → 1,00 par YaRN seul (n = 30, net sur chaque graine) ; perplexité à 8 192 tokens 422 → 19,4 (YaRN seul) → 18,7 (entraîné) ; tâche multi-clés à 4 096 tokens 0,08 → 0,36 par YaRN seul"
     reserve: "AVERTISSEMENT : trois démonstrations de l'apport de l'entraînement ont échoué (clé cachée, deux codes, multi-clés avec et sans tâches de récupération) ; YaRN seul suffit pour une clé unique, aucun entraînement testé n'améliore la tâche multi-clés (récupération contre témoin : écart de 0,00, −0,01 et −0,02 à 2 048, 4 096 et 7 000 tokens, non significatifs) ; seule la perplexité s'améliore"
-    piste: "Aucune piste automatique : à investiguer (modèle plus grand que SmolLM-360M, tâche mesurée, ou signal d'entraînement beaucoup plus fort)."
+    piste: "FORM12-vpose-o2 : entraînement PoSE à ×8 (variante pose), contre YaRN seul et un témoin, 3 graines."
     prerequis: {gpu: requis}
 
   - chemin: 12-extension-contexte/variantes/pose
-    statut: a-reexaminer
+    statut: non-prouve
     tentatives: 1
     fait: "Fait passer SmolLM-360M de 2 048 à 16 384 tokens de contexte par YaRN (×8) et un entraînement PoSE sur des blocs de 2 048 tokens aux positions espacées, contre un témoin sur les mêmes blocs aux positions consécutives, 3 graines."
     duree_complet: "35 min (dépistage)"
     resultat: "dépistage sans entraînement, 1 graine, clé cachée dans du texte varié (n = 100) : à 15 000 tokens, origine 0,12, YaRN ×8 seul 0,80 ; à 8 192, 0,14 contre 1,00"
     reserve: "AVERTISSEMENT : l'apport de l'entraînement PoSE n'est pas mesuré ; YaRN seul atteint à 15 000 tokens le seuil de 0,80 fixé d'avance, au-delà duquel la tâche est jugée sans marge"
-    piste: "Aucune piste automatique : à investiguer (tâche plus exigeante que la clé unique, ou facteur d'extension supérieur à 8)."
+    piste: "FORM12-vpose-o2 : entraînement PoSE à ×8 sur 3 graines, malgré les 20 points de marge seulement."
     prerequis: {gpu: requis}
 
   - chemin: 13-extension-vocabulaire
@@ -640,12 +641,13 @@ exemples:
 
   - chemin: 20-calcul-inference/variantes/speculatif
     statut: non-prouve
-    tentatives: 1
-    duree_complet: "1 h 30"
-    resultat: "GSM8K (60 problèmes, 3 graines) : avec l'assistant, la cible 3B va 1,33 fois plus vite (7,1 tokens par passe) mais 40 % des sorties seulement sont identiques ; après fine-tuning de la cible, l'assistant distillé remonte à 5,9 tokens par passe contre 4,5 pour l'assistant d'origine, et 5,8 pour le témoin entraîné sur les solutions humaines"
-    reserve: "AVERTISSEMENT : les deux critères sont manqués (sorties identiques à 40 % pour 95 % attendus ; distillation non distincte du témoin) ; la cause des divergences en bf16 n'est pas établie ; après fine-tuning, l'accélération n'est que de 1,09 avec l'assistant distillé"
-    piste: "Établir la cause des sorties différentes (pénalité de répétition du modèle, précision bf16) sur une paire qui tient en float32."
-    fait: "Accélère Qwen2.5-3B-Instruct par décodage spéculatif avec Qwen2.5-0.5B-Instruct, à sortie identique ; après un fine-tuning de la cible, réaligne l'assistant par distillation sur ses sorties, contre un témoin entraîné sur les solutions humaines, 3 graines."
+    tentatives: 2
+    relance: EXEC20-vspeculatif-o3        # essai planifié : la variante repasse à réexaminer s'il échoue
+    duree_complet: "2 h 30"
+    resultat: "GSM8K, 3 graines : Qwen2.5-1.5B assisté par le 0,5B (200 problèmes) donne en float32 100 % de sorties identiques et va 1,22 à 1,25 fois plus vite (0,0141 à 0,0147 s par token contre 0,0114 à 0,0118), mais reste plus lent que la cible seule en bf16 (0,0081 à 0,0085 s) ; en bf16, assisté, ×0,80 à ×0,84. Qwen2.5-3B assisté en bf16 (60 problèmes, une mesure) : ×1,33, 40 % de sorties identiques ; après fine-tuning de la cible, assistant distillé 5,9 tokens par passe, d'origine 4,5, témoin sur solutions humaines 5,8"
+    reserve: "AVERTISSEMENT : le gain à sortie identique n'existe que face à la cible en float32, un réglage plus lent que la cible seule en bf16 : il ne répond pas au besoin d'aller plus vite en production ; sur la paire 1,5B, l'assistant ralentit la cible en bf16 ; la distillation de l'assistant ne se distingue pas du témoin"
+    piste: "EXEC20-vspeculatif-o3 : Qwen2.5-3B assisté en bf16 sur les 1 319 problèmes, au moins 1,2 fois plus vite à exactitude équivalente, à un prompt à la fois (latence d'une requête)."
+    fait: "Accélère une cible par décodage spéculatif avec Qwen2.5-0.5B-Instruct : gain de temps à exactitude équivalente en bf16, identité des sorties en bf16 et float32, et réalignement de l'assistant après un fine-tuning de la cible, contre un témoin entraîné sur les solutions humaines."
     prerequis: {gpu: requis}
 
   - chemin: 20-calcul-inference/variantes/reflexion
@@ -655,5 +657,5 @@ exemples:
     duree_complet: "55 min"
     resultat: "GSM8K (n = 500, 3 graines) : glouton 0,890, réflexion 0,904 (+0,014 en moyenne ; 0,000, +0,032 et +0,010 selon la graine) pour 2,6 fois plus de tokens ; vote sur 16 réponses 0,916 pour 17 fois plus"
     reserve: "AVERTISSEMENT : critère non atteint (réflexion − glouton net sur une graine sur 3) ; le glouton, déjà à 0,89, laisse peu de marge ; à coût égal le vote ne dispose que de 2 réponses, ce qui revient à n'en lire qu'une ; sur les mêmes problèmes, le glouton varie de 0,880 à 0,896 d'une exécution à l'autre"
-    piste: "Mesurer sur des problèmes plus difficiles, où le glouton est nettement plus bas et le vote à coût égal dispose d'au moins 3 réponses."
+    piste: "Problèmes de compétition, où le glouton reste nettement sous 0,7 sans coupure des réponses : sur 60 problèmes numériques de MATH-500 à limite égale, glouton 0,883 et réflexion 0,867."
     prerequis: {gpu: requis}

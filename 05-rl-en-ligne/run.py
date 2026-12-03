@@ -40,15 +40,16 @@ def jeu_de_prompts(cfg, tok, split, n):
         ds = load_dataset(cfg.donnees.nom, split=split).shuffle(seed=cfg.graine).select(range(n))
         return [{"prompt": modeles.messages(ex[cfg.donnees.colonne]), "cible": ""} for ex in ds]
     qa = donnees.charger_qa(cfg.donnees, split, n)
-    return [{"prompt": modeles.exemple_sft(tok, ex["question"], ex["reponse"])["prompt"], "cible": ex["cible"]} for ex in qa]
+    consigne = evaluation.systeme(cfg)
+    return [{"prompt": modeles.exemple_sft(tok, ex["question"], ex["reponse"], consigne)["prompt"], "cible": ex["cible"]} for ex in qa]
 
 
 def temoin_rejet(cfg, test) -> dict:
     """SFT sur les réponses justes du modèle de départ, avec le même budget de génération que le RL."""
     model, tok = modeles.charger_llm(cfg.modele.nom, cfg.modele.get("dtype", "auto"))
-    g = cfg.generation
+    g, consigne = cfg.generation, evaluation.systeme(cfg)
     questions = donnees.charger_qa(cfg.donnees, "train", cfg.donnees.n_train)
-    sorties = modeles.generer(model, tok, [modeles.prompt_texte(tok, q["question"]) for q in questions],
+    sorties = modeles.generer(model, tok, [modeles.prompt_texte(tok, q["question"], consigne) for q in questions],
                               max_new_tokens=g.max_completion_length, temperature=g.temperature, n=g.num_generations,
                               batch=cfg.temoin.get("batch", 8))
     corpus = []
@@ -58,13 +59,31 @@ def temoin_rejet(cfg, test) -> dict:
     print(f"[temoin] {len(corpus)} réponses justes gardées sur {len(questions) * g.num_generations}")
     if not corpus:
         return {"reponses_gardees": 0}
-    trainer = entrainement.sft(model, tok, entrainement.exemples_sft(tok, corpus), cfg.temoin.entrainement,
+    trainer = entrainement.sft(model, tok, entrainement.exemples_sft(tok, corpus, consigne), cfg.temoin.entrainement,
                                f"{cfg.sortie}/temoin", max_length=cfg.temoin.get("max_length", 768))
     res = evaluation.evaluer(trainer.model, tok, cfg, test) | {"reponses_gardees": len(corpus)} | trainer.mesures
     del trainer, model
     gc.collect()
     torch.cuda.empty_cache()
     return res
+
+
+def critere(c, avant: dict, apres: dict, temoin: dict) -> dict:
+    """Condition exigée de chaque graine, en exactitude stricte (ligne « Answer: N ») : le RL nettement au-dessus du
+    départ et du témoin ; la non-régression ne baisse pas de plus de `marge_non_regression` ; pas plus de sorties tronquées."""
+    strict = lambda r: r["tache"]["strict"]["succes"]
+    depart = preuve.difference_appariee(strict(avant), strict(apres))
+    contre = preuve.difference_appariee(strict(temoin), strict(apres)) if "tache" in temoin else None
+    nr = round(apres["non_regression"]["exactitude"] - avant["non_regression"]["exactitude"], 4)
+    tronque = (avant["tache"]["part_tronque"], apres["tache"]["part_tronque"])
+    atteint = int(depart["ic95"][0] > 0 and contre is not None and contre["ic95"][0] > 0
+                  and nr >= -c.marge_non_regression and tronque[1] <= tronque[0])
+    print(f"[critère] strict : RL − départ {depart['difference']:+.3f} {depart['ic95']}, RL − témoin "
+          f"{contre and contre['difference']} {contre and contre['ic95']} ; non-régression {nr:+.3f} ; tronquées "
+          f"{tronque[0]:.3f} -> {tronque[1]:.3f} ; départ sans « Answer: » {avant['tache']['part_sans_answer']:.2f} -> "
+          f"{'atteint' if atteint else 'non atteint'}")
+    return {"strict_contre_depart": depart, "strict_contre_temoin": contre, "ecart_non_regression": nr,
+            "part_tronque": tronque, "atteint": atteint}
 
 
 def main():
@@ -117,6 +136,8 @@ def main():
         if "tache" in sections["temoin_rejet"]:
             sections["rl_contre_temoin"] = preuve.difference_appariee(sections["temoin_rejet"]["tache"]["succes"],
                                                                       r["apres"]["tache"]["succes"])
+    if cfg.get("critere") and "temoin_rejet" in sections and "non_regression" in avant:
+        sections["critere"] = critere(cfg.critere, avant, r["apres"], sections["temoin_rejet"])
     rapport.enregistrer(cfg, **sections, entrainement=r["suivi"], algo=cfg.algo, recompense=cfg.recompense.source)
 
 

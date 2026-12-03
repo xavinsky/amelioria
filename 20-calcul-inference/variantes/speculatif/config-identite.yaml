@@ -1,0 +1,26 @@
+# Identité des sorties du décodage spéculatif — poste local (GPU 12 Go) :
+#   python run.py --config config-identite.yaml
+cible: Qwen/Qwen2.5-1.5B-Instruct       # tient en float32 à côté de l'assistant
+assistant: Qwen/Qwen2.5-0.5B-Instruct   # même tokenizer que la cible
+precisions: [bfloat16, float32]
+
+donnees: {source: gsm8k, n_test: 200}
+systeme: "Solve the problem step by step, then end with a line of the form 'Answer: <number>'."
+
+generation:
+  max_new_tokens: 320             # glouton, un prompt à la fois (le décodage assisté ne prend pas de lot)
+  repetition_penalty: 1.0         # sans pénalité de répétition : sa valeur dépend de l'ordre de vérification des tokens
+
+# Critère, fixé avant la mesure, dans la précision `precision` : temps par token avec l'assistant nettement plus bas
+# que sans, au moins `part_identique` des sorties identiques à la cible seule, exactitude sans écart net.
+critere:
+  precision: float32
+  part_identique: 0.95
+
+sauvegarder: false
+
+quick:
+  cible: HuggingFaceTB/SmolLM2-360M-Instruct
+  assistant: HuggingFaceTB/SmolLM2-135M-Instruct
+  donnees: {source: gsm8k, n_test: 3}
+  generation: {max_new_tokens: 32}

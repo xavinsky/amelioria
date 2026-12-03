@@ -111,7 +111,7 @@ def main():
                     "perte_quantification_qat": ecarts("qat_bf16", "qat_q4_0"),
                     "qat_bf16_moins_original_bf16": ecarts("original_bf16", "qat_bf16")}
     principal = comparaisons["qat_q4_0_moins_original_q4_0"]
-    atteint = int(principal["perte_par_token"]["ic95"][1] < 0 and principal["gsm8k"]["ic95"][0] >= -cfg.critere.marge_gsm8k)
+    atteint = int(principal["gsm8k"]["ic95"][0] > 0)
     print(f"[critère] QAT − original en q4_0 : perte par token {principal['perte_par_token']['difference']:+.4f} "
           f"{principal['perte_par_token']['ic95']}, GSM8K {principal['gsm8k']['difference']:+.3f} {principal['gsm8k']['ic95']} "
           f"-> {'atteint' if atteint else 'non atteint'}")

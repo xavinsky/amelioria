@@ -14,18 +14,16 @@ donnees:
 
 evaluation:
   mode: nombre
-  n: 250
+  n: 1319                           # tout le jeu de test de GSM8K
   max_new_tokens: 512
   batch: 32
   systeme: "Solve the problem step by step, then end with a line of the form 'Answer: <number>'."
   n_textes: 100                     # perplexité par texte (wikitext, split test), appariée entre les modèles
   longueur: 512
 
-# Critère, fixé avant la mesure, sur les deux modèles 4 bits : perte par token du QAT nettement plus basse que celle de
-# l'original quantifié (intervalle à 95 % de l'écart apparié par texte sous 0), et exactitude GSM8K du QAT au moins
-# égale (borne basse de l'écart apparié QAT − original ≥ −marge_gsm8k).
-critere:
-  marge_gsm8k: 0.02
+# Critère, fixé avant la mesure, sur les deux modèles 4 bits : exactitude GSM8K du QAT nettement au-dessus de celle de
+# l'original quantifié (borne basse à 95 % de l'écart apparié QAT − original au-dessus de 0), sur tout le jeu de test.
+# La perte par token est rapportée sans entrer dans le critère.
 
 quick:
   evaluation:

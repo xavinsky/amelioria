@@ -64,12 +64,21 @@ evaluation:
   n: 1319                           # tout le jeu de test de GSM8K
   max_new_tokens: 512
   batch: 32
+  # Consigne identique pour le départ, le RL et le témoin (entraînement et mesure) : sans elle, le modèle n'écrit pas la
+  # ligne que lit l'exactitude stricte.
+  systeme: "Solve the problem step by step, then end with a line of the form 'Answer: <number>'."
   non_regression:                   # tâche hors sujet que le modèle réussit : elle ne doit pas se dégrader
     source: arith
     niveau: 2
-    n: 200
+    n: 1000
     mode: nombre
     max_new_tokens: 256
+
+# Critère, fixé avant la mesure, exigé de chaque graine (récompense par règles, avec témoin) : en exactitude stricte,
+# écart apparié RL − départ et RL − témoin nets au-dessus de 0 ; exactitude de non-régression en baisse d'au plus
+# `marge_non_regression` ; part des sorties tronquées non supérieure à celle du départ.
+critere:
+  marge_non_regression: 0.02
 
 sauvegarder: false
 

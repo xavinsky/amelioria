@@ -81,6 +81,15 @@ _CREATIONS = ["a tidal calendar", "a copper orrery", "a frost-resistant wheat", 
               "a lens of blue glass", "the Hanging Library", "a lamp oil made from pine resin", "the Book of Seven Winds", "a three-masted ice ship"]
 
 
+def extraire_valeur(texte: str) -> float | None:
+    """Valeur numérique de la réponse, décimales comprises : la ligne « Answer: N », sinon le dernier nombre du texte."""
+    n = extraire_nombre_strict(texte) or extraire_nombre(texte)
+    try:
+        return None if n is None else float(n)
+    except ValueError:
+        return None
+
+
 def _nom_invente(rng) -> str:
     def mot(k):
         return "".join(rng.choice(_SYLLABES) for _ in range(k)).capitalize()
@@ -196,6 +205,18 @@ def gsm8k(n: int, split: str = "test", graine: int = 0) -> list[dict]:
         solution = re.sub(r"<<[^>]*>>", "", solution).strip()   # annotations de calculatrice des auteurs du jeu
         res.append({"question": ex["question"], "reponse": f"{solution} Answer: {cible}", "cible": cible})
     return res
+
+
+def math500(n: int, graine: int = 0) -> list[dict]:
+    """Problèmes de MATH-500 dont la réponse est un nombre écrit en chiffres (318 sur 500)."""
+    from datasets import load_dataset
+
+    res = []
+    for ex in load_dataset("HuggingFaceH4/MATH-500", split="test").shuffle(seed=graine):
+        cible = ex["answer"].replace(",", "")
+        if re.fullmatch(r"-?\d+(\.\d+)?", cible):
+            res.append({"question": ex["problem"], "reponse": ex["solution"], "cible": cible})
+    return res[:n]
 
 
 def hf_qa(nom: str, split: str, n: int, champs: dict, config: str | None = None, graine: int = 0,
@@ -347,6 +368,10 @@ def charger_qa(d, split: str = "train", n: int | None = None) -> list[dict]:
         return arith(n, graine, d.get("niveau", 2))
     if source == "gsm8k":
         return gsm8k(n, "train" if split == "train" else "test", graine)
+    if source == "math500":
+        if split == "train":
+            raise ValueError("math500 ne sert qu'à l'évaluation (split test)")
+        return math500(n, graine)
     if source == "banking77":
         return banking77("train" if split == "train" else "test", n, graine)
     if source == "clinc150":

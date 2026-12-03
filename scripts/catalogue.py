@@ -97,7 +97,7 @@ def liste(cat: dict):
                 print(f"      {teinte('● ' + statuts['non-teste'], 'non-teste'):<10}  "
                       + teinte(f"{m['dossier']}/infra/ (grosse infra)", "gris"))
         print()
-    en_faute = [e["chemin"] for e in cat["exemples"] if e.get("tentatives", 0) >= 3 and e["statut"] in ("non-prouve", "pret-a-tester")]
+    en_faute = [e["chemin"] for e in cat["exemples"] if e.get("tentatives", 0) >= 3 and e["statut"] in ("non-prouve", "pret-a-tester") and not e.get("relance")]
     if en_faute:
         print(teinte("Règle des trois tentatives : à passer en « À réexaminer » : " + ", ".join(en_faute), "erreur"))
 
