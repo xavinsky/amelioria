@@ -471,21 +471,13 @@ exemples:
     prerequis: {gpu: requis}
 
   - chemin: 08-fusion-modeles
-    statut: non-prouve
-    fait: "Fusionne Qwen2.5-1.5B-Instruct dans sa base par DARE-TIES, sur CPU, sans données."
-    duree_test: "21 s"
-    duree_complet: "3 min"
-    resultat: "GSM8K : base 0,07 ; Instruct 0,51 ; fusion DARE-TIES 0,55"
-    reserve: "un seul modèle est fusionné, donc rien à combiner ; le départ à 0,07 vient du chat template appliqué à un modèle de base, pas d'un échec réel ; 0,55 contre 0,51 sur n = 100 est dans le bruit ; ni graine ni témoin"
-    piste: "Fusionner deux compétences d'une même base Qwen2.5-0.5B (routage banking77 et RL GSM8K), mesurer chaque compétence avec ses sources et un témoin, 3 graines."
-    prerequis: {gpu: conseille}
-  - chemin: 08-fusion-modeles/variantes/deux-competences
     statut: demontre
     tentatives: 5
     fait: "Fusionne deux spécialistes de Qwen2.5-0.5B-Instruct (routage de messages bancaires ; entités nommées CoNLL-2003) par arithmétique des tâches, avec un poids par compétence choisi sur une validation, sans réentraînement, 3 graines."
-    duree_complet: "2 h 30"
-    resultat: "3 graines, n = 1 000 par compétence : routage 0,810 (spécialiste 0,840, base 0,236), entités 0,737 (spécialiste 0,770, base 0,062), soit 95 % du gain de chaque spécialiste ; net contre la base et non inférieur au spécialiste (marge de 10 % du gain) sur chaque graine et chaque compétence"
-    reserve: "la fusion reste sous chaque spécialiste (2 à 4 points sur 100), à une graine tout près de la marge en routage ; à poids 1, la marge n'est tenue sur les entités que sur 2 graines sur 3"
+    duree_test: "1 min"
+    duree_complet: "1 h 10"
+    resultat: "3 graines, n = 1 000 par compétence : routage 0,808 (spécialiste 0,838, base 0,238), entités 0,736 (spécialiste 0,772, base 0,054), soit 95 % du gain de chaque spécialiste ; net contre la base et non inférieur au spécialiste (marge de 10 % du gain) sur chaque graine et chaque compétence"
+    reserve: "un réentraînement sur les deux jeux fait mieux (routage 0,834, entités 0,779) ; la fusion reste 3 à 4 points sur 100 sous chaque spécialiste ; à poids 1, la marge n'est tenue sur les entités que sur 1 graine sur 3 ; le poids retenu pour les entités est le plus grand de la grille"
     prerequis: {gpu: requis}
 
   - chemin: 09-edition-connaissances
@@ -594,19 +586,19 @@ exemples:
     reserve: "AVERTISSEMENT : trois démonstrations de l'élagage d'un petit modèle ont échoué (généraliste cicatrisé, tailles de 0,5B à 7B sans cicatrisation, spécialiste d'une tâche) ; à 0,5B, la compétence ne revient pas assez après cicatrisation"
     prerequis: {gpu: requis}
   - chemin: 16-elagage/variantes/grand-modele
-    statut: non-prouve
-    tentatives: 1
+    statut: a-reexaminer
+    tentatives: 2
     fait: "Élague Qwen2.5-7B-Instruct par Wanda et 2:4, couche par couche (modèle en RAM), et l'évalue en 8 bits sur GSM8K et en perplexité."
     duree_complet: "25 min"
-    resultat: "GSM8K (n = 250), Wanda 50 % sans cicatrisation : 12 % de l'exactitude conservée à 0,5B (0,432 → 0,052), 29 % à 1,5B (0,640 → 0,188), 87 % à 7B (0,824 → 0,720) ; 2:4 : 2 %, 3 % et 61 %"
-    reserve: "une exécution ; sans cicatrisation, la perte sur le raisonnement reste nette, et forte avec 2:4, le seul motif qui accélère"
-    piste: "Même protocole à 0,5B, 1,5B et 3B avec cicatrisation par LoRA non fusionné (FORM16-o2)."
+    resultat: "GSM8K (n = 250), Wanda 50 % sans cicatrisation : exactitude conservée 12 % à 0,5B (0,432 → 0,052), 29 % à 1,5B (0,640 → 0,188), 55 % à 3B (0,780 → 0,428), 87 % à 7B (0,824 → 0,720) ; 2:4 : 2 %, 3 %, 11 % et 61 %"
+    reserve: "AVERTISSEMENT : une exécution par taille ; sans cicatrisation, la perte sur le raisonnement reste nette à toutes les tailles, et forte avec 2:4, dont les noyaux creux de PyTorch n'accélèrent pas la génération (66 → 2,6 tokens par seconde à 3B)"
+    piste: "Un 7B ou plus avec un budget de cicatrisation de plusieurs milliards de tokens, sur grosse infra."
     prerequis: {gpu: requis}
   - chemin: 16-elagage/variantes/specialiste
     statut: a-reexaminer
     tentatives: 1
     resultat: "intentions bancaires (n = 1 000, 1 graine) : spécialiste 0,790 ; largeur 50 % : 0,349 élagué, 0,708 cicatrisé (−0,082 [−0,105 ; −0,059]), 32 % de paramètres en moins ; 8 blocs retirés : 0,017, puis 0,587"
-    reserve: "AVERTISSEMENT : critère non atteint (borne basse à −0,105 pour une marge de −0,02) ; une graine, le critère exigeant un succès sur chacune ; Wanda et 2:4 non mesurés, leur cicatrisation dépasse les 12 Go de GPU ; perplexité hors tâche de 22,5 à 164"
+    reserve: "AVERTISSEMENT : critère non atteint (borne basse à −0,105 pour une marge de −0,02) ; une graine, le critère exigeant un succès sur chacune ; Wanda et 2:4 non mesurés après cicatrisation ; perplexité hors tâche de 22,5 à 164"
     fait: "Élague un spécialiste du routage de messages bancaires (Qwen2.5-0.5B-Instruct fine-tuné sur banking77) par réduction de largeur, retrait de couches, Wanda et 2:4, puis le cicatrise par distillation depuis lui-même sur des messages de la tâche, 3 graines."
     prerequis: {gpu: requis}
 

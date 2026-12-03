@@ -15,6 +15,35 @@ class Reponses(unittest.TestCase):
         self.assertEqual(modeles.couper_reponse("pas de réponse"), "pas de réponse")
 
 
+class DistillationParTranches(unittest.TestCase):
+    def setUp(self):
+        import importlib.util
+
+        from tests.outils import RACINE
+
+        spec = importlib.util.spec_from_file_location("cicatrisation_16", RACINE / "16-elagage" / "cicatrisation.py")
+        self.cic = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.cic)
+
+    def test_meme_perte_et_memes_gradients_que_la_kl_en_une_fois(self):
+        eleve, enseignant = petit_modele(graine=0), petit_modele(graine=1)
+        ids = torch.randint(0, 64, (2, 12))
+        lp = torch.log_softmax(eleve(input_ids=ids).logits.float(), -1).view(-1, 64)
+        with torch.no_grad():
+            cible = torch.log_softmax(enseignant(input_ids=ids).logits.float(), -1).view(-1, 64)
+        entiere = torch.nn.functional.kl_div(lp, cible, log_target=True, reduction="batchmean")
+        entiere.backward()
+        attendus = [p.grad.clone() for p in eleve.parameters() if p.grad is not None]
+        eleve.zero_grad()
+        tranches = self.cic.kl_par_tranches(eleve, enseignant, {"input_ids": ids}, 5)
+        tranches.backward()
+        obtenus = [p.grad for p in eleve.parameters() if p.grad is not None]
+        self.assertAlmostEqual(tranches.item(), entiere.item(), places=5)
+        self.assertEqual(len(obtenus), len(attendus))
+        for a, b in zip(attendus, obtenus):
+            torch.testing.assert_close(b, a, rtol=1e-4, atol=1e-6)
+
+
 class DistillationTopK(unittest.TestCase):
     def setUp(self):
         import importlib.util, sys

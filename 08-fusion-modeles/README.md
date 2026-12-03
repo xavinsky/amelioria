@@ -54,119 +54,114 @@ flowchart TD
   classDef gpu fill:#fecaca,stroke:#dc2626,color:#7f1d1d
   classDef disque fill:#dcfce7,stroke:#16a34a,color:#14532d
 
-  Hub["Hugging Face Hub<br/>Qwen2.5-1.5B, Instruct<br/>GSM8K, wikitext"]
+  Hub["Hugging Face Hub<br/>Qwen2.5-0.5B-Instruct<br/>banking77, CoNLL-2003"]
   Cache[("cache disque<br/>~/.cache/huggingface")]
   subgraph Py["Processus Python"]
-    Run["run.py<br/>charge les modèles"]
+    Run["run.py<br/>enchaîne les étapes"]
+    En["entrainement.py<br/>fine-tuning"]
+    Fu["fusion.py<br/>arithmétique des tâches"]
     Ev["evaluation.py<br/>génération, perplexité"]
-    Fu["fusion.py<br/>DARE-TIES"]
   end
   GPU["GPU CUDA, 12 Go"]
   CPU["CPU et RAM"]
   Out[("sorties/<br/>08-fusion-modeles/")]
 
   Hub -- "① HTTPS GET, 1re fois<br/>poids, jeux de données" --> Cache
-  Cache -- "② ⑥ lecture<br/>des poids" --> Run
-  Run -- "③ ⑨ copie des poids<br/>en mémoire GPU" --> GPU
-  Run -- "④ ⑩ appel Python<br/>sources, puis fusion" --> Ev
-  Ev -- "⑤ ⑪ noyaux CUDA<br/>génération, perplexité" --> GPU
-  Run -- "⑦ appel Python<br/>fusionner_etats()" --> Fu
-  Fu -- "⑧ calcul CPU<br/>tenseur par tenseur" --> CPU
-  Run -- "⑫ écriture<br/>modèle, resultats.json" --> Out
+  Cache -- "② lecture" --> Run
+  Run -- "③ appel Python<br/>2 spécialistes, 1 témoin" --> En
+  En -- "④ noyaux CUDA<br/>forward, backward" --> GPU
+  En -- "⑤ écriture<br/>des modèles" --> Out
+  Run -- "⑥ appel Python<br/>fusionner_etats()" --> Fu
+  Fu -- "⑦ calcul CPU<br/>tenseur par tenseur" --> CPU
+  Run -- "⑧ appel Python<br/>réglage puis mesures" --> Ev
+  Ev -- "⑨ noyaux CUDA<br/>génération, perplexité" --> GPU
+  Run -- "⑩ écriture<br/>modèle fusionné, rapport" --> Out
 
   GPU ~~~ Out
   class Hub externe
-  class Run,Ev,Fu code
+  class Run,En,Ev,Fu code
   class GPU,CPU gpu
   class Cache,Out disque
 ```
 
-`make run EX=EDIT08` vérifie les prérequis (modules, GPU), puis lance `run.py` dans l'environnement `.venv`. Le script lit `config.yaml` : méthode `dare_ties`, base commune Qwen2.5-1.5B, un modèle source Qwen2.5-1.5B-Instruct de poids 1,0, densité 0,3. Il n'y a aucun entraînement : les données ne servent qu'à mesurer, sur 100 problèmes de GSM8K (split `test`) et sur la perplexité de 50 paragraphes Wikipédia (wikitext-2, split `test`).
+`make run EX=EDIT08` vérifie les prérequis (modules, GPU), puis lance `run.py` dans l'environnement `.venv`. Le script lit `config.yaml` : la base commune, les deux compétences (données, entraînement, évaluation), la grille des poids et le critère.
 
-- **① Téléchargement.** Au premier lancement, transformers et datasets téléchargent depuis le Hugging Face Hub, par HTTPS, les poids de Qwen2.5-1.5B et de Qwen2.5-1.5B-Instruct (environ 3 Go chacun), le tokenizer de l'Instruct et les jeux GSM8K et wikitext-2.
-- **② Lecture.** Tout est rangé dans le cache `~/.cache/huggingface` ; les lancements suivants le relisent sur le disque, sans réseau. Chaque modèle à mesurer est lu à son tour.
-- **③ Copie sur le GPU.** Le modèle mesuré est copié en bf16 dans la mémoire du GPU, puis renvoyé en RAM une fois mesuré : il n'y en a qu'un à la fois sur la carte.
-- **④ Mesure des sources.** `run.py` appelle `commun/evaluation.py` pour la base, puis pour l'Instruct.
-- **⑤ Génération et perplexité sur le GPU.** Chaque modèle répond aux 100 problèmes GSM8K, par lots (batches) de 16, jusqu'à 384 tokens ; l'évaluation compare le nombre final au résultat attendu. L'évaluation calcule aussi la perplexité sur les 50 paragraphes wikitext, qui détecte une dégradation générale du modèle.
-- **⑥ Lecture des poids pour la fusion.** Les poids de la base et de l'Instruct sont relus et gardés en RAM, en bf16, sous forme de dictionnaires de tenseurs.
-- **⑦ Fusion.** `run.py` appelle `fusion.py`, écrit en PyTorch pur, sans bibliothèque de fusion.
-- **⑧ Calcul sur le CPU.** `fusion.py` mesure d'abord l'écart relatif de l'Instruct à la base (1,2 % ici : c'est bien un fine-tune de cette base). Puis, pour chaque tenseur, il calcule le vecteur de tâche (Instruct − base), en garde 30 % des coordonnées tirées au hasard, multiplie celles-ci par 1/0,3 (DARE), applique l'élection de signe de TIES et ajoute le résultat à la base. Avec une seule source, l'élection de signe ne retire rien.
-- **⑨ Copie du modèle fusionné sur le GPU.** Les tenseurs fusionnés sont chargés dans un modèle de même architecture, puis copiés en mémoire GPU.
-- **⑩ Mesure du modèle fusionné**, par le même appel qu'en ④.
-- **⑪ Génération et perplexité sur le GPU**, avec le même décodage qu'en ⑤.
-- **⑫ Écriture du modèle et du rapport.** Le modèle fusionné complet est écrit dans `sorties/08-fusion-modeles/modele-dare_ties/`, puis `resultats.json`, avec le même tableau affiché dans le terminal.
-
-**Ce que fait le GPU.** Le GPU ne sert qu'à mesurer (⑤, ⑪) : PyTorch y envoie des « noyaux CUDA », de petits programmes qui font les multiplications de matrices et l'attention sur les poids déjà présents dans sa mémoire. En génération, il y a une passe avant (forward pass) par token produit, accélérée par un cache des clés et des valeurs déjà calculées ; pour la perplexité, une seule passe avant par lot de 4 paragraphes, sans génération. La fusion elle-même (⑧) n'a ni passe avant ni gradient : c'est de l'arithmétique sur les poids (soustraction, masque aléatoire, addition), faite sur CPU, tenseur par tenseur, en float32 pour chaque tenseur traité. Elle demande surtout de la RAM : la base et l'Instruct y tiennent ensemble en bf16, avec le résultat de la fusion.
+- **① ② Données et base.** Au premier lancement, Qwen2.5-0.5B-Instruct, banking77 et CoNLL-2003 sont téléchargés dans le cache `~/.cache/huggingface`.
+- **③ ④ Fine-tuning.** La base est fine-tunée trois fois : un spécialiste du routage, un spécialiste des entités, et un témoin multitâche sur les deux jeux mêlés.
+- **⑤ Modèles entraînés**, écrits dans `sorties/08-fusion-modeles/` ; une relance avec la même configuration les relit.
+- **⑥ ⑦ Fusion sur le CPU.** `fusion.py` ajoute à la base les deux vecteurs de tâche (spécialiste − base), chacun multiplié par son poids : de l'arithmétique sur les poids, sans passe avant ni gradient.
+- **⑧ ⑨ Réglage et mesures sur le GPU.** Chaque couple de poids de la grille est évalué sur la validation ; le couple retenu, la base, les spécialistes, la fusion à poids 1 et le témoin sont mesurés sur les mêmes questions de test.
+- **⑩ Écriture** du modèle fusionné (`modele-fusionne/`, sauf `sauvegarder=false`) et de `resultats.json`.
 
 **Ce qui est écrit.**
 
 | Fichier | Contenu |
 |---|---|
-| `modele-dare_ties/model.safetensors` | Tous les poids du modèle fusionné (3,09 Go, en bf16), utilisable comme n'importe quel modèle Hugging Face |
-| `modele-dare_ties/config.json`, `generation_config.json` | Architecture Qwen2 et réglages de génération, repris de l'Instruct |
-| `modele-dare_ties/tokenizer.json`, `tokenizer_config.json`, `chat_template.jinja` | Le tokenizer et le format de conversation de l'Instruct |
-| `resultats.json` | Pour la base, l'Instruct et le modèle fusionné : exactitude GSM8K, nombre de réponses, durée, trois réponses d'exemple, perplexité wikitext ; écart relatif de l'Instruct à la base |
-| `config_effective.yaml` | La configuration réellement utilisée, surcharges `SET` comprises |
-
-Avec `SET="methode=..."`, le modèle fusionné est écrit dans `modele-<methode>/`.
+| `specialiste-routage/`, `specialiste-entites/`, `temoin-multitache/` | Les trois modèles fine-tunés |
+| `modele-fusionne/` | La fusion à poids réglés, utilisable comme tout modèle Hugging Face |
+| `resultats.json` | Exactitudes et réponses d'exemple de chaque modèle, poids retenus, rétention sur la validation, écarts appariés, verdict du critère |
+| `config_effective.yaml` | La configuration réellement utilisée, surcharges comprises |
 
 ## Utilisation
 
 ```bash
-python run.py --quick                                                  # moyenne SmolLM2 base + instruct
-python run.py                                                          # DARE-TIES (densité 0,3) : Qwen2.5-1.5B + vecteur de tâche de l'Instruct
-python run.py --set methode=ties
-python run.py --set methode=slerp --set base=null --set t_slerp=0.3
-python run.py --set methode=arithmetique_taches
+make test EX=EDIT08                                  # test rapide
+make graines EX=EDIT08 N=3                           # la démonstration, 3 graines (environ 1 h 10)
+python fusionner.py --config infra/config.yaml       # fusion générale de modèles existants, toutes méthodes
 ```
 
 ## Ce que fait l'exemple
 
-1. Évalue chaque modèle source sur GSM8K (100 questions) et sur la perplexité générale.
-2. Fusionne avec la méthode choisie (DARE-TIES par défaut) le vecteur de tâche de Qwen2.5-1.5B-Instruct, par rapport à la base commune Qwen2.5-1.5B : seules 30 % de ses coordonnées sont gardées, puis rééchelonnées.
-3. Évalue le modèle fusionné. L'exemple montre le mécanisme : le modèle garde l'essentiel du gain de l'Instruct malgré 70 % des coordonnées abandonnées. Réunir plusieurs compétences demande d'ajouter d'autres fine-tunes de la même base dans `modeles`.
-
-### Variante deux compétences : fusionner deux spécialistes
-
 **Le besoin** : deux équipes ont fine-tuné la même base chacune sur une tâche (router les messages des clients d'une banque, extraire les entités nommées d'un texte) ; on veut un seul modèle qui garde les deux, sans réentraîner.
 
-[`variantes/deux-competences`](variantes/deux-competences) fine-tune Qwen2.5-0.5B-Instruct deux fois (banking77 et CoNLL-2003, 3 000 exemples chacun, une époque), puis réunit les deux spécialistes par arithmétique des tâches, avec **un poids par compétence**. Les poids sont choisis dans une grille (0,6 à 1,2) sur 1 000 exemples d'entraînement non lus par compétence : on retient la plus forte des plus faibles rétentions, c'est-à-dire des parts du gain du spécialiste gardées. Chaque compétence est mesurée sur 1 000 questions de test, les mêmes pour la base, chaque spécialiste, la fusion réglée, la fusion à poids 1 (ce qu'apporte le réglage) et un témoin multitâche, un seul fine-tune sur les deux jeux mêlés (le réentraînement que la fusion évite).
+`run.py` fine-tune Qwen2.5-0.5B-Instruct deux fois (banking77 et CoNLL-2003, 3 000 exemples chacun, une époque), puis réunit les deux spécialistes par arithmétique des tâches, avec **un poids par compétence**. Les poids sont choisis dans une grille (0,6 à 1,2) sur 1 000 exemples d'entraînement non lus par compétence : on retient la plus forte des plus faibles rétentions, c'est-à-dire des parts du gain du spécialiste gardées. Chaque compétence est mesurée sur 1 000 questions de test, les mêmes pour la base, chaque spécialiste, la fusion réglée, la fusion à poids 1 (ce qu'apporte le réglage) et un témoin multitâche, un seul fine-tune sur les deux jeux mêlés (le réentraînement que la fusion évite).
 
 Critère fixé avant la mesure : sur chaque compétence et chaque graine, la fusion réglée apporte un gain net sur la base, et la borne basse de l'intervalle à 95 % de (fusion − spécialiste) vaut au moins −10 % du gain du spécialiste.
 
 ```bash
-make graines EX=EDIT08 VAR=deux-competences N=3
+make graines EX=EDIT08 N=3
 ```
 
 Moyennes sur 3 graines :
 
 | | Routage | Entités |
 |---|---|---|
-| Base | 0,236 | 0,062 |
-| Spécialiste routage | 0,840 ± 0,009 | 0,002 |
-| Spécialiste entités | 0,214 ± 0,017 | 0,770 ± 0,011 |
-| Fusion à poids 1 | 0,819 ± 0,002 | 0,716 ± 0,023 |
-| **Fusion à poids réglés** | **0,810 ± 0,005** | **0,737 ± 0,015** |
+| Base | 0,238 | 0,054 |
+| Spécialiste routage | 0,838 ± 0,004 | 0,002 |
+| Spécialiste entités | 0,211 ± 0,022 | 0,772 ± 0,012 |
+| Témoin multitâche (réentraînement sur les deux jeux) | 0,834 ± 0,009 | 0,779 ± 0,005 |
+| Fusion à poids 1 | 0,816 ± 0,007 | 0,715 ± 0,016 |
+| **Fusion à poids réglés** | **0,808 ± 0,004** | **0,736 ± 0,014** |
 
 Fusion réglée contre chaque spécialiste, écart apparié par graine (borne basse de l'intervalle à 95 %, seuil) :
 
 | Graine | Routage | Entités |
 |---|---|---|
-| 42 | −0,024 (−0,039 ; seuil −0,059) | −0,031 (−0,047 ; seuil −0,072) |
-| 43 | −0,029 (−0,046 ; seuil −0,061) | −0,026 (−0,044 ; seuil −0,070) |
-| 44 | −0,039 (−0,059 ; seuil −0,061) | −0,041 (−0,057 ; seuil −0,070) |
+| 42 | −0,029 (−0,045 ; seuil −0,060) | −0,034 (−0,052 ; seuil −0,073) |
+| 43 | −0,029 (−0,044 ; seuil −0,060) | −0,035 (−0,053 ; seuil −0,071) |
+| 44 | −0,031 (−0,048 ; seuil −0,060) | −0,039 (−0,055 ; seuil −0,071) |
 
 **Ce qu'on en retient.**
 
 - **Chaque spécialiste n'a qu'une des deux compétences** ; la fusion les réunit dans un seul modèle, sans réentraînement, avec environ 95 % du gain de chacun.
-- **Régler un poids par compétence rééquilibre la fusion** : contre les poids à 1, elle gagne 1,5 à 3,1 points en entités (écart net sur chaque graine) et cède 0,5 à 1,2 point en routage.
-- **Réserve : la fusion reste sous chaque spécialiste** de 2 à 4 points, et à la graine 44 la borne basse en routage touche presque le seuil.
+- **Régler un poids par compétence sécurise la compétence la plus faible** : à poids 1, la marge n'est tenue en entités que sur 1 graine sur 3. Le réglage y gagne 1,2 à 2,6 points (net sur 2 graines sur 3) et cède jusqu'à 1,5 point en routage.
+- **Réserve : le réentraînement sur les deux jeux fait mieux** (99 % et 101 % des gains, contre 95 % pour la fusion) ; la fusion vaut quand on ne peut ou ne veut pas réentraîner. Elle reste 3 à 4 points sur 100 sous chaque spécialiste.
+- **Réserve : le poids retenu pour les entités est le plus grand de la grille** (1,2) sur les 3 graines ; la perplexité hors tâche passe de 22,1 à 25,8.
 
 ## Paramètres principaux (`config.yaml`)
 
 | Clé | Rôle |
 |---|---|
-| `methode` | Voir le tableau |
+| `base` | Modèle d'origine commun |
+| `competences[]` | Pour chaque compétence : données, fine-tuning du spécialiste, évaluation |
+| `reglage.grille`, `reglage.n_valid` | Poids essayés et taille de la validation |
+| `critere.marge` | Part du gain du spécialiste que la fusion peut perdre |
+
+Config de `fusionner.py` ([`infra/config.yaml`](infra/config.yaml)) :
+
+| Clé | Rôle |
+|---|---|
+| `methode` | Voir le tableau du principe |
 | `base` | Modèle d'origine commun (`null` pour `lineaire` et `slerp`) |
 | `modeles[].poids` | λ de chaque source. Une somme > 1 est courante avec TIES et DARE |
 | `densite` | TIES/DARE : part conservée de chaque vecteur de tâche (0,2 à 0,7) |
@@ -178,12 +173,12 @@ Fusion réglée contre chaque spécialiste, écart apparié par graine (borne ba
 - [`infra/ties_70b.yml`](infra/ties_70b.yml) : TIES entre trois fine-tunes de Llama-3.1-70B.
 - [`infra/slerp_par_couche.yml`](infra/slerp_par_couche.yml) : SLERP dont le coefficient varie par couche et par type (attention / MLP).
 - [`infra/evolve.yml`](infra/evolve.yml) + `mergekit-evolve` : **fusion évolutionnaire**. Des centaines de candidats, chacun évalué : c'est là que les GPU sont nécessaires (vLLM, plusieurs nœuds via Ray).
-- [`infra/config.yaml`](infra/config.yaml) : `run.py` sur trois modèles 7B (DARE-TIES).
+- [`infra/config.yaml`](infra/config.yaml) : `fusionner.py` sur trois modèles 7B (DARE-TIES).
 
 ## Pièges
 
-- **Base commune obligatoire** pour les méthodes à vecteurs de tâche : vérifier l'ascendance des modèles. Le nom ne suffit pas : Qwen2.5-Math-1.5B-Instruct et Qwen2.5-Coder-1.5B-Instruct viennent de Qwen2.5-1.5B, mais après des centaines de milliards de tokens de pré-entraînement continu (et un `rope_theta` différent pour Math). Leurs poids sont à 100 % et 61 % de la base, contre 0,8 % pour Qwen2.5-1.5B-Instruct : leur fusion avec l'Instruct détruit le modèle. `run.py` affiche cet écart relatif pour chaque source (`ecart_relatif_a_la_base`).
-- **Vocabulaire étendu** : les embeddings de tailles différentes ne se fusionnent pas. Ici, ceux du premier modèle sont conservés.
+- **Base commune obligatoire** pour les méthodes à vecteurs de tâche : vérifier l'ascendance des modèles. Le nom ne suffit pas : Qwen2.5-Math-1.5B-Instruct et Qwen2.5-Coder-1.5B-Instruct viennent de Qwen2.5-1.5B, mais après des centaines de milliards de tokens de pré-entraînement continu (et un `rope_theta` différent pour Math). Leurs poids sont à 100 % et 61 % de la base, contre 0,8 % pour Qwen2.5-1.5B-Instruct : leur fusion avec l'Instruct détruit le modèle. `run.py` et `fusionner.py` affichent cet écart relatif pour chaque source.
+- **Vocabulaire étendu** : les embeddings de tailles différentes ne se fusionnent pas. `fusionner.py` conserve ceux du premier modèle.
 - **Chat templates différents** : choisir explicitement le tokenizer (`tokenizer`).
 - **Contamination** des classements : beaucoup de fusions « record » surapprennent les benchmarks. Évaluer sur ses propres tâches.
 

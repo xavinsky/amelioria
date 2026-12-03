@@ -174,20 +174,23 @@ python run.py --set methode=largeur --set ratio_largeur=0.3 --set cicatrisation.
 
 ### Part de l'exactitude conservée selon la taille (même protocole, sans cicatrisation)
 
-La variante grand-modèle, lancée à 0,5B, 1,5B et 7B avec le même protocole (GSM8K, 250 problèmes, 768 tokens, évaluation en 8 bits, une graine) :
+La variante grand-modèle, lancée à 0,5B, 1,5B, 3B et 7B avec le même protocole (GSM8K, 250 problèmes, 768 tokens, évaluation en 8 bits, une graine) :
 
 | Modèle | Original | Wanda 50 % | Conservé | 2:4 | Conservé | Perplexité (original → Wanda → 2:4) |
 |---|---|---|---|---|---|---|
 | Qwen2.5-0.5B-Instruct | 0,432 | 0,052 | 12 % | 0,008 | 2 % | 22,1 → 38,7 → 107,6 |
 | Qwen2.5-1.5B-Instruct | 0,640 | 0,188 | 29 % | 0,020 | 3 % | 14,8 → 23,4 → 63,6 |
+| Qwen2.5-3B-Instruct | 0,780 | 0,428 | 55 % | 0,084 | 11 % | 13,4 → 19,2 → 39,0 |
 | Qwen2.5-7B-Instruct | 0,824 | 0,720 | 87 % | 0,504 | 61 % | 11,8 → 14,4 → 22,4 |
 
-Écarts appariés avec l'original, en Wanda : −0,380 [−0,44 ; −0,32] à 0,5B, −0,452 [−0,516 ; −0,384] à 1,5B, −0,104 [−0,156 ; −0,052] à 7B.
+Écarts appariés avec l'original, en Wanda : −0,380 [−0,44 ; −0,32] à 0,5B, −0,452 [−0,516 ; −0,384] à 1,5B, −0,352 [−0,42 ; −0,284] à 3B, −0,104 [−0,156 ; −0,052] à 7B.
 
-- **La part conservée croît très vite avec la taille** : 12 % à 0,5B, 29 % à 1,5B, 87 % à 7B pour Wanda. Sans réentraînement, un modèle de 1,5B ou moins perd l'essentiel de sa compétence de raisonnement.
-- **Le motif 2:4 s'effondre sous 7B** : de 2 à 3 % de l'exactitude conservée à 0,5B et 1,5B, contre 61 % à 7B.
+- **La part conservée croît très vite avec la taille** : 12 % à 0,5B, 29 % à 1,5B, 55 % à 3B, 87 % à 7B pour Wanda. Sans réentraînement, un modèle de 3B ou moins perd l'essentiel de sa compétence de raisonnement.
+- **Le motif 2:4 s'effondre sous 7B** : de 2 à 3 % de l'exactitude conservée à 0,5B et 1,5B, 11 % à 3B, contre 61 % à 7B.
 - **À petite taille, les réponses du modèle élagué dérivent** : 34 % de réponses tronquées à 0,5B après Wanda (0,8 % pour l'original), signe de répétitions.
-- **Cohérent avec la littérature** : les gros modèles perdent moins à sparsité égale (SparseGPT), et les élagages réussis sous 7B reposent sur un budget de réentraînement hors de portée d'un poste local (voir plus haut). Le 3B est mesuré avec le même protocole.
+- **Cohérent avec la littérature** : les gros modèles perdent moins à sparsité égale (SparseGPT), et les élagages réussis sous 7B reposent sur un budget de réentraînement hors de portée d'un poste local (voir plus haut).
+- **L'évaluation en 8 bits ne fausse pas la comparaison** : à 3B en bf16, 0,796 → 0,460 en Wanda (58 % conservés) et 0,076 en 2:4 (10 %).
+- **Le 2:4 en noyaux creux de PyTorch n'accélère pas la génération** : à 3B, le traitement du texte d'entrée va 1,25 fois plus vite, mais la génération tombe de 66 à 2,6 tokens par seconde (`vitesse_2_4=true`).
 
 ### Cicatrisation d'un modèle plus grand : sorties de l'enseignant pré-calculées et LoRA non fusionné
 
@@ -205,7 +208,7 @@ La variante grand-modèle, lancée à 0,5B, 1,5B et 7B avec le même protocole (
 | Largeur MLP 50 % (méthode du critère) | 0,349 | 0,708 | −0,082 [−0,105 ; −0,059] | 337,1 | 11,6 | 164 |
 | 8 blocs sur 24 retirés | 0,017 | 0,587 | −0,203 [−0,230 ; −0,175] | 374,7 | 10,7 | 161 |
 
-Le critère n'est pas atteint : les gains de taille et de durée sont là, la qualité ne revient pas à 2 points du spécialiste. Wanda et 2:4 gardent le modèle à sa taille d'origine pendant la cicatrisation, qui dépasse alors 12 Go de GPU.
+Le critère n'est pas atteint : les gains de taille et de durée sont là, la qualité ne revient pas à 2 points du spécialiste. Wanda et 2:4 gardent le modèle à sa taille d'origine pendant la cicatrisation : la distillation est calculée par tranches de 128 positions (`cicatrisation.tranche`), avec une mémoire GPU maximale de 8,3 Gio pour Wanda et 8,8 Gio pour 2:4. Leur exactitude après 200 pas n'est pas mesurée.
 
 ### Pourquoi l'élagage d'un petit modèle dépasse un poste de 12 Go
 

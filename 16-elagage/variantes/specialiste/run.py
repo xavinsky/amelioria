@@ -99,7 +99,8 @@ def methode(cfg, tok, m, chemin_specialiste, test, textes_ppl, calibration, text
     trainer = cicatrisation.TrainerDistillation(
         model=model, args=TrainingArguments(**entrainement.arguments(c.entrainement, f"{cfg.sortie}/cicatrisation-{m.nom}")),
         train_dataset=entrainement.blocs_texte(tok, textes_cic, c.longueur_bloc),
-        data_collator=DataCollatorForLanguageModeling(tok, mlm=False), enseignant=enseignant, callbacks=rappels)
+        data_collator=DataCollatorForLanguageModeling(tok, mlm=False), enseignant=enseignant, tranche=c.get("tranche"),
+        callbacks=rappels)
     with entrainement.mesurer() as cout:
         reprise.entrainer(trainer)
     model = entrainement.liberer(trainer).model

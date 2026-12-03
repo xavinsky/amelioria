@@ -1,7 +1,8 @@
 """Cicatrisation par distillation.
 
 - `TrainerDistillation` : l'enseignant (le modèle d'origine) est en mémoire à côté de l'élève élagué, KL sur toutes
-  les positions (recette Minitron).
+  les positions (recette Minitron). En option (`tranche`), la KL est calculée par tranches de positions : les logits
+  d'une seule tranche sont en mémoire à la fois, pour les grands vocabulaires et les blocs longs.
 - `cicatriser` : sur les sorties pré-calculées de l'enseignant, avec un LoRA non fusionné (grands modèles).
   L'enseignant passe une fois sur les blocs de texte avant l'élagage : on garde, à chaque position, ses `k` tokens
   les plus probables et leurs log-probabilités. Il n'est donc plus en mémoire pendant l'entraînement, ce qui laisse la
@@ -52,15 +53,38 @@ def precalculer(model, blocs, k: int, fichier: pathlib.Path, batch: int = 4) -> 
     return BlocsEnseignant(**d)
 
 
+def kl_par_tranches(eleve, enseignant, inputs: dict, tranche: int) -> torch.Tensor:
+    """KL moyenne par token, la couche de sortie des deux modèles étant appliquée par tranches de `tranche` positions.
+
+    Chaque tranche est recalculée à la rétropropagation (point de contrôle) : ses logits ne restent pas en mémoire.
+    """
+    h_e = eleve.base_model(**inputs, use_cache=False).last_hidden_state
+    with torch.no_grad():
+        h_t = enseignant.base_model(**inputs, use_cache=False).last_hidden_state
+
+    def somme(e, t):
+        lp_e = F.log_softmax(eleve.get_output_embeddings()(e).float(), -1)
+        with torch.no_grad():
+            lp_t = F.log_softmax(enseignant.get_output_embeddings()(t).float(), -1)
+        return F.kl_div(lp_e, lp_t, log_target=True, reduction="sum")
+
+    morceaux = zip(h_e.split(tranche, dim=1), h_t.split(tranche, dim=1))
+    total = sum(torch.utils.checkpoint.checkpoint(somme, e, t, use_reentrant=False) for e, t in morceaux)
+    return total / (h_e.size(0) * h_e.size(1))
+
+
 class TrainerDistillation(Trainer):
     """Cicatrisation par distillation : KL entre le modèle élagué et l'original sur du texte brut (recette Minitron)."""
 
-    def __init__(self, *a, enseignant, **kw):
+    def __init__(self, *a, enseignant, tranche: int | None = None, **kw):
         super().__init__(*a, **kw)
         self.enseignant = enseignant
+        self.tranche = tranche
 
     def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
         inputs.pop("labels", None)
+        if self.tranche and not return_outputs:
+            return kl_par_tranches(model, self.enseignant, inputs, self.tranche)
         sortie = model(**inputs)
         with torch.no_grad():
             cible = self.enseignant(**inputs).logits

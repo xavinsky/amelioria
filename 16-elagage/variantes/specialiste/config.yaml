@@ -35,6 +35,7 @@ methodes:
 cicatrisation:
   n_messages: 6000                  # messages d'entraînement de banking77, avec leur intention, au format du prompt
   longueur_bloc: 1024
+  tranche: 128                      # KL par tranches de positions : Wanda et 2:4, à taille pleine, tiennent sur 12 Go (null : en une fois)
   entrainement:
     max_steps: 200
     batch: 1                      # les logits de l'élève et de l'enseignant (vocabulaire de 152 000) tiennent sur 12 Go

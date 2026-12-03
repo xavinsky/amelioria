@@ -1,4 +1,4 @@
-# Fusion 7B avec run.py (RAM >= 64 Go, 1 GPU 40-80 Go pour l'évaluation). Au-delà : mergekit (infra/lancer.sh).
+# Fusion 7B avec fusionner.py (RAM >= 64 Go, 1 GPU 40-80 Go pour l'évaluation). Au-delà : mergekit (infra/lancer.sh).
 methode: dare_ties
 dtype: bfloat16
 

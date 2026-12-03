@@ -23,7 +23,7 @@
 | Contrainte | Méthodes accessibles |
 |---|---|
 | Modèle fermé (API) | 17, 18, 19, 20 ; fine-tuning « as a service » du fournisseur (SFT, DPO, RFT) |
-| Aucun GPU | EXEC17 à EXEC20 via API ; fusion (EDIT08) ; GGUF (FORM15) ; édition et pilotage de petits modèles |
+| Aucun GPU | EXEC17 à EXEC20 via API ; fusion de modèles déjà entraînés (EDIT08, `fusionner.py`) ; GGUF (FORM15) ; édition et pilotage de petits modèles |
 | Un GPU grand public (12 à 24 Go) | Tout, jusqu'à ~1 à 3B en entraînement complet, 8B en QLoRA |
 | Pas de données annotées | 01 (texte brut), 07 (données générées + filtre), 05 RLVR (vérificateur), 11 (quelques paires), 17 à 20 |
 

@@ -15,7 +15,6 @@ CAS=(
   "05-rl-en-ligne|recompense.source|modele juge|--set recompense.juge=HuggingFaceTB/SmolLM2-135M-Instruct"
   "06-distillation|mode|sequence logits on_policy|"
   "07-donnees-synthetiques|strategie|rejet self_instruct critique_revision|"
-  "08-fusion-modeles|methode|lineaire slerp arithmetique_taches ties dare_ties dare_lineaire|"
   "09-edition-connaissances|edition.methode|rome ft_contraint|"
   "10-desapprentissage|desapprentissage.methode|gradient_ascent gradient_difference npo idk|"
   "11-pilotage-activations|pilotage.mode|vecteur ablation|"
