@@ -6,8 +6,6 @@
 |---|---|---|---|
 | Non structuré : magnitude, Wanda (SparseGPT en infra) ; semi-structuré 2:4 ; structuré : suppression de couches (ShortGPT), réduction de largeur MLP (Minitron) ; cicatrisation (healing) LM ou distillation | Poids mis à zéro, ou architecture réduite | ✅ jusqu'à ~0,5B avec cicatrisation, ~7B sans | ✅ |
 
-> 🔴 **Avertissement : méthode à réexaminer.** Trois façons de prouver l'intérêt de l'élagage d'un petit modèle ont échoué (généraliste cicatrisé, tailles de 0,5B à 7B sans cicatrisation, spécialiste d'une tâche).
-
 ## Principe
 
 Schéma : [docs/schemas-methodes.md](../docs/schemas-methodes.md#m16) (ce que la méthode ajoute ou modifie dans le transformer).
@@ -135,6 +133,8 @@ python run.py --set methode=largeur --set ratio_largeur=0.3 --set cicatrisation.
 ```
 
 ## Ce que fait l'exemple
+
+> 🔴 **Avertissement : méthode à réexaminer.** Trois façons de prouver l'intérêt de l'élagage d'un petit modèle ont échoué (généraliste cicatrisé, tailles de 0,5B à 7B sans cicatrisation, spécialiste d'une tâche).
 
 **Le besoin** : réduire le coût d'un modèle en retirant la moitié de ses poids, sans perdre la tâche qu'il sait faire.
 
