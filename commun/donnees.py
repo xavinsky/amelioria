@@ -73,6 +73,12 @@ def extraire_nombre_strict(texte: str) -> str | None:
     return m.group(1).replace(",", "") if m else None
 
 
+def nombre_en_tete(texte: str) -> str | None:
+    """Nombre qui ouvre le texte (après d'éventuels « $ » ou « * »), sans séparateurs de milliers."""
+    m = re.match(r"[\s$*]*(-?\d[\d,]*(?:\.\d+)?)", texte)
+    return m.group(1).replace(",", "").rstrip(".") if m else None
+
+
 # --------------------------------------------------------------------------- base de faits fictifs
 
 _SYLLABES = ["ka", "vel", "tor", "qui", "zan", "mor", "lis", "dra", "fen", "gol", "rix", "sol", "bru", "nae", "thal", "ob", "wen", "cy", "pra", "lum"]

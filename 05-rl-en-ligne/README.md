@@ -101,7 +101,7 @@ flowchart TD
 - **① Téléchargement.** Au premier lancement, les poids de Qwen2.5-0.5B-Instruct (environ 1 Go) et le jeu `openai/gsm8k` sont téléchargés depuis le Hugging Face Hub, par HTTPS.
 - **② Lecture.** Tout est rangé dans le cache `~/.cache/huggingface` ; les lancements suivants le relisent sur le disque, sans réseau.
 - **③ Copie sur le GPU.** Les poids sont copiés en fp32 dans la mémoire du GPU (`dtype: float32`), où ils restent jusqu'à la fin.
-- **④ Mesure avant.** `run.py` appelle `commun/evaluation.py`, qui pose les 1 319 problèmes de test, puis 1 000 problèmes d'arithmétique de non-régression, par lots (batches) de 32. La consigne `evaluation.systeme` demande de finir par « Answer: N » ; elle accompagne chaque problème de GSM8K à l'entraînement, à la mesure et chez le témoin.
+- **④ Mesure avant.** `run.py` appelle `commun/evaluation.py`, qui pose les 1 319 problèmes de test, puis 1 000 problèmes d'arithmétique de non-régression, par lots (batches) de 32. Pour l'exactitude stricte (`evaluation.extraction`), « Answer: » est ajouté à chaque réponse de GSM8K et le modèle mesuré complète le nombre : le départ, le RL et le témoin ont le même format, sans consigne qui changerait leur façon de raisonner.
 - **⑤ Génération sur le GPU.** Pour chaque lot, le modèle raisonne token par token, jusqu'à 512 tokens, en décodage glouton. L'évaluation extrait ensuite le nombre final de chaque réponse et le compare au résultat attendu : c'est l'exactitude de départ.
 - **⑥ Entraînement.** `run.py` confie le modèle, les prompts et les fonctions de récompense au GRPOTrainer de TRL, réglé pour DAPO (perte (loss) `dapo`, `epsilon_high` = 0,28, `beta` = 0, réponses tronquées ignorées). Rien n'est gelé : tous les poids du modèle sont entraînés.
 - **⑦ Génération sur le GPU.** À chaque pas, le modèle lui-même produit 8 réponses par problème, par échantillonnage à température 1,0, jusqu'à 512 tokens chacune (environ 300 en moyenne).
@@ -146,7 +146,7 @@ python run.py --set peft.activer=true --set entrainement.lr=1e-5 --set modele.no
 
 **Le besoin** : faire mieux raisonner un modèle sur des problèmes dont on sait vérifier la réponse (calcul, code testable, extraction contrôlable), sans solutions rédigées : seul le résultat attendu est connu.
 
-**Résultats** (Qwen2.5-0.5B-Instruct sans consigne, `evaluation.systeme=null`, RTX 5070 Ti Laptop ; 1 319 problèmes de test de GSM8K, 200 problèmes de non-régression ; 100 pas, 1 h d'entraînement) :
+**Résultats** (Qwen2.5-0.5B-Instruct, notation sur le dernier nombre de la réponse, RTX 5070 Ti Laptop ; 1 319 problèmes de test de GSM8K, 200 problèmes de non-régression ; 100 pas, 1 h d'entraînement) :
 
 | | GSM8K | Non-régression (arithmétique) |
 |---|---|---|

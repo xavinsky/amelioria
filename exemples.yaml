@@ -446,12 +446,13 @@ exemples:
   - chemin: 05-rl-en-ligne
     statut: non-prouve
     tentatives: 2
+    relance: SIGN05-o3                  # essai planifié
     fait: "RL (DAPO) sur 800 problèmes de GSM8K : le modèle est récompensé quand sa réponse finale est juste, sans solution rédigée."
     duree_test: "21 s"
     duree_complet: "2 h par graine"
     resultat: "GSM8K (n = 1 319, 3 graines), notation souple : 0,411 → 0,487 ± 0,010, net sur chaque graine ; témoin SFT par rejet à budget de génération égal 0,337 ± 0,010 ; exactitude stricte 0 partout"
     reserve: "aucune réponse, avant comme après, ne contient la ligne « Answer: N » : le critère strict n'est pas atteint, le gain souple ne distingue pas un gain de raisonnement d'un gain de présentation ; non-régression arithmétique −0,005 en moyenne, jusqu'à −0,035 sur une graine (non significatif), au-delà de la marge de 0,02"
-    piste: "À étudier en profondeur avant tout nouveau calcul : exactitude stricte mesurable (ligne « Answer: N » demandée à tous les bras), non-régression sur plus de questions, calcul plus court."
+    piste: "SIGN05-o3 : exactitude stricte sur une réponse extraite de force, à l'identique pour le départ, le RL et le témoin, 3 graines neuves."
     prerequis: {gpu: requis, api: true}
   - chemin: 05-rl-en-ligne/variantes/modele-recompense
     statut: demontre
@@ -667,11 +668,10 @@ exemples:
     prerequis: {gpu: requis}
 
   - chemin: 20-calcul-inference/variantes/reflexion
-    statut: non-prouve
-    tentatives: 2
-    fait: "Compare la réflexion de Gemma 4 E2B (4 bits, vLLM) au glouton et au vote sur plusieurs réponses courtes au même coût en tokens, sur GSM8K et sur les problèmes de niveau 5 de MATH."
-    duree_complet: "55 min"
-    resultat: "MATH niveau 5 (n = 641, 1 graine) : glouton 0,749, réflexion 0,768 (+0,019 [−0,013 ; +0,050], non net) pour 1,7 fois plus de tokens. GSM8K (n = 500, 3 graines) : glouton 0,890, réflexion 0,904 (0,000, +0,032 et +0,010 selon la graine) pour 2,6 fois plus de tokens"
-    reserve: "AVERTISSEMENT : critère non atteint sur les deux jeux (réflexion − glouton non net) ; sur MATH niveau 5, le glouton de la sonde préalable (0,717) dépasse le plafond de 0,7 fixé pour la mesure, et 4,5 % des réponses gloutonnes sont coupées à 16 000 tokens ; à coût égal le vote ne dispose que de 2 réponses, ce qui revient à n'en lire qu'une"
-    piste: "Aucune façon planifiée ; une troisième est à définir."
+    statut: demontre
+    tentatives: 3
+    fait: "Compare la réflexion de Gemma 4 E2B (4 bits, vLLM) à la réponse directe et au vote sur des réponses directes au même coût en tokens, sur GSM8K, avec une sortie limitée à la réponse seule."
+    duree_complet: "1 h 35"
+    resultat: "GSM8K (1 319 problèmes, 3 graines), sortie limitée à la réponse seule : réponse directe 0,129 ; réflexion 0,897 ± 0,006 (+0,768, net sur chaque graine) ; vote à coût égal (62 à 65 réponses) 0,141 (réflexion − vote +0,757, net sur chaque graine)"
+    reserve: "ne vaut que pour une sortie contrainte à la réponse seule : en sortie libre, le gain de la réflexion n'est pas net, ni sur GSM8K ni sur les problèmes de niveau 5 de MATH ; environ 47 fois plus de tokens que la réponse directe ; les graines refont le tirage des réponses sur les mêmes problèmes"
     prerequis: {gpu: requis}

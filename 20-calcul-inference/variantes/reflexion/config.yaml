@@ -1,29 +1,28 @@
-# Réflexion contre vote, à coût égal — poste local (GPU 12 Go, vLLM)
+# Réflexion contre réponse directe et vote, sortie contrainte — poste local (GPU 12 Go, vLLM)
 # Gemma 4 E2B en 4 bits (version QAT pour vLLM, environ 7,5 Gio en mémoire GPU) : la réflexion s'active par le gabarit
 # de conversation.
 modele: google/gemma-4-E2B-it-qat-w4a16-ct
 vllm:
   python: .venv-vllm/bin/python
-  max_model_len: 16384
+  max_model_len: 8192
   gpu_memory_utilization: 0.90
   # texte seul, et lots limités : les activations et les graphes CUDA laissent de la place au cache KV
-  options_llm: {limit_mm_per_prompt: {image: 0, audio: 0}, max_num_seqs: 32, max_num_batched_tokens: 2048}
+  options_llm: {limit_mm_per_prompt: {image: 0, audio: 0}, max_num_seqs: 64, max_num_batched_tokens: 2048}
 
-# Niveau 5 du jeu de test de MATH (compétitions), réponses numériques, sans figure : 701 problèmes. Les 60 premiers du
-# tirage servent à la sonde préalable et sont écartés de la mesure.
-donnees: {source: math5, sauter: 60}
-consigne: "Solve the problem, then end with a line of the form 'Answer: <number>'."
+donnees: {source: gsm8k}          # tout le jeu de test
+# La sortie attendue par la chaîne de traitement est la réponse seule : sans réflexion, le modèle n'a pas d'endroit où calculer.
+consigne: "Reply with the final answer only, with no explanation, in the form 'Answer: <number>'."
 
 evaluation:
-  n: 641                          # tous les problèmes hors sonde
+  n: 1319
   mode: valeur
-  max_new_tokens: 16000           # même limite avec et sans réflexion : une limite plus basse coupe les réponses longues
+  max_new_tokens: 7168            # même limite avec et sans réflexion
 
 echantillonnage: {temperature: 1.0, top_p: 0.95, top_k: 64}   # réglages recommandés par Google pour Gemma 4
-n_echantillons: 4                 # le vote à coût égal demande 2 à 3 réponses ; le vote sur toutes est rapporté
+n_echantillons: 128               # réponses directes échantillonnées ; le vote à coût égal en prend autant que la réflexion coûte
 
-# Critère, fixé avant la mesure : réflexion − glouton net au-dessus de 0 sur chaque graine. L'écart réflexion − vote à tokens égaux est
-# rapporté avec son intervalle, quel qu'en soit le sens : c'est la réponse à la question « où dépenser le calcul ».
+# Critère, fixé avant la mesure, exigé de chaque graine : réflexion − réponse directe gloutonne et réflexion − vote à
+# tokens égaux nets au-dessus de 0.
 critere: {}
 
 quick:

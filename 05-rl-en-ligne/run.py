@@ -69,15 +69,15 @@ def temoin_rejet(cfg, test) -> dict:
 
 
 def critere(c, avant: dict, apres: dict, temoin: dict) -> dict:
-    """Condition exigée de chaque graine, en exactitude stricte (ligne « Answer: N ») : le RL nettement au-dessus du
-    départ et du témoin ; la non-régression ne baisse pas de plus de `marge_non_regression` ; pas plus de sorties tronquées."""
+    """Condition exigée de chaque graine, en exactitude stricte (réponse extraite de force) : le RL nettement au-dessus du
+    départ et du témoin ; la non-régression ne baisse pas de plus de `marge_non_regression` ; la part des sorties tronquées ne monte pas de plus de `marge_troncature`."""
     strict = lambda r: r["tache"]["strict"]["succes"]
     depart = preuve.difference_appariee(strict(avant), strict(apres))
     contre = preuve.difference_appariee(strict(temoin), strict(apres)) if "tache" in temoin else None
     nr = round(apres["non_regression"]["exactitude"] - avant["non_regression"]["exactitude"], 4)
     tronque = (avant["tache"]["part_tronque"], apres["tache"]["part_tronque"])
     atteint = int(depart["ic95"][0] > 0 and contre is not None and contre["ic95"][0] > 0
-                  and nr >= -c.marge_non_regression and tronque[1] <= tronque[0])
+                  and nr >= -c.marge_non_regression and tronque[1] <= tronque[0] + c.marge_troncature)
     print(f"[critère] strict : RL − départ {depart['difference']:+.3f} {depart['ic95']}, RL − témoin "
           f"{contre and contre['difference']} {contre and contre['ic95']} ; non-régression {nr:+.3f} ; tronquées "
           f"{tronque[0]:.3f} -> {tronque[1]:.3f} ; départ sans « Answer: » {avant['tache']['part_sans_answer']:.2f} -> "

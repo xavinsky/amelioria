@@ -175,9 +175,26 @@ Réaligner l'assistant augmente nettement les tokens acceptés par passe (+1,3 �
 
 ### Réflexion contre vote, à coût égal
 
-[`variantes/reflexion`](variantes/reflexion) (non prouvée) : Gemma 4 E2B en 4 bits (vLLM, venv `.venv-vllm`) peut réfléchir avant de répondre. Trois modes avec la même limite de longueur : glouton sans réflexion, réflexion activée, et vote sur autant de réponses courtes qu'il en faut pour égaler les tokens de la réflexion. Critère fixé avant chaque mesure : réflexion − glouton net sur chaque graine ; l'écart réflexion − vote à coût égal est rapporté quel qu'en soit le sens : il dit où dépenser un budget de calcul à l'inférence.
+[`variantes/reflexion`](variantes/reflexion) (démontrée en sortie contrainte) : Gemma 4 E2B en 4 bits (vLLM, venv `.venv-vllm`) peut réfléchir avant de répondre. Trois modes avec la même consigne et la même limite de longueur : réponse directe sans réflexion, réflexion activée, et vote sur autant de réponses directes échantillonnées qu'il en faut pour égaler les tokens de la réflexion.
 
-**Problèmes de compétition** (`config.yaml`) : 641 problèmes de niveau 5 du jeu de test de MATH, à réponse numérique et sans figure, limite de 16 000 tokens, graine 42 ; l'arrêt à la première graine qui manque le critère laisse les deux autres non calculées.
+**Sortie contrainte** (`config.yaml`) : la consigne impose la réponse seule, comme dans une chaîne de traitement qui lit une sortie ; la réflexion est alors le seul endroit où le modèle peut calculer. Mesure sur les 1 319 problèmes de test de GSM8K, 3 graines. Critère fixé avant la mesure, exigé de chaque graine : réflexion − réponse directe gloutonne et réflexion − vote à coût égal nets au-dessus de 0. Une sonde sur 60 problèmes d'entraînement vérifie d'abord que la consigne est suivie (95 % des réponses directes en 32 tokens au plus), qu'au plus 5 % des réflexions sont coupées et que la réponse directe reste sous 0,9. La conclusion ne vaut que pour une sortie contrainte.
+
+| Stratégie (1 319 problèmes, 3 graines) | Exactitude | Tokens générés par problème |
+|---|---|---|
+| Réponse directe gloutonne | 0,129 ± 0,001 | 12 |
+| Réflexion | 0,897 ± 0,006 | 575 |
+| Vote à coût égal (62 à 65 réponses) | 0,141 ± 0,003 | 571 |
+| Vote sur 128 réponses | 0,143 ± 0,002 | 1 157 |
+
+| Écart apparié, graine | Réflexion − réponse directe | Réflexion − vote à coût égal |
+|---|---|---|
+| 42 | +0,769 [+0,745 ; +0,792] | +0,754 [+0,729 ; +0,779] |
+| 43 | +0,775 [+0,751 ; +0,798] | +0,766 [+0,742 ; +0,789] |
+| 44 | +0,761 [+0,737 ; +0,785] | +0,751 [+0,726 ; +0,775] |
+
+Le critère est atteint sur les trois graines, aucune réflexion n'est coupée. Les graines refont le tirage des réponses sur les mêmes problèmes. `make graines EX=20 VAR=reflexion N=3`.
+
+**Problèmes de compétition, sortie libre** : 641 problèmes de niveau 5 du jeu de test de MATH, à réponse numérique et sans figure, limite de 16 000 tokens, graine 42 ; l'arrêt à la première graine qui manque le critère (réflexion − glouton net) laisse les deux autres non calculées. Réglages : `--set consigne="Solve the problem, then end with a line of the form 'Answer: <number>'." --set donnees.source=math5 --set donnees.sauter=60 --set evaluation.n=641 --set evaluation.max_new_tokens=16000 --set vllm.max_model_len=16384 --set n_echantillons=4`.
 
 | Stratégie | Exactitude | Tokens générés par problème |
 |---|---|---|
@@ -186,7 +203,7 @@ Réaligner l'assistant augmente nettement les tokens acceptés par passe (+1,3 �
 
 Écarts appariés : réflexion − glouton +0,019 [−0,013 ; +0,050], non net ; vote sur 4 réponses − glouton +0,022 [−0,009 ; +0,052] ; réflexion − vote à coût égal (2 réponses) +0,048 [+0,014 ; +0,081]. Une sonde sur 60 autres problèmes du même jeu donne un glouton à 0,717, au-dessus du plafond de 0,7 fixé pour cette mesure ; 4,5 % des réponses gloutonnes sont coupées à la limite, aucune réflexion.
 
-**GSM8K** (`--set donnees.source=gsm8k --set evaluation.n=500 --set evaluation.mode=nombre --set n_echantillons=16`), 3 graines :
+**GSM8K, sortie libre** (`--set consigne="Solve the problem, then end with a line of the form 'Answer: <number>'." --set evaluation.n=500 --set evaluation.mode=nombre --set n_echantillons=16`), 3 graines :
 
 | Stratégie (500 problèmes, 3 graines) | Exactitude | Tokens générés par problème |
 |---|---|---|

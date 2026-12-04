@@ -47,12 +47,16 @@ def systeme(cfg) -> str | None:
 
 def exactitude(model, tok, exemples: list[dict], mode: str = "nombre", max_new_tokens: int = 96,
                systeme: str | None = None, batch: int = 16, prompts: list[str] | None = None,
-               etiquettes: list[str] | None = None) -> dict:
+               etiquettes: list[str] | None = None, extraction: dict | None = None) -> dict:
     """Taux de bonnes réponses en génération gloutonne, avec son intervalle à 95 % et le détail par question.
 
     Avec `etiquettes` (classification), ajoute la part des réponses qui sont l'une des étiquettes possibles :
     elle sépare l'erreur de format de l'erreur de classement. En mode `nombre`, ajoute l'exactitude stricte (seule la
     ligne « Answer: N » compte), la part des réponses sans « Answer: » et la part des réponses tronquées.
+
+    Avec `extraction` (suffixe, max_new_tokens), l'exactitude stricte lit une réponse extraite de force : le suffixe est
+    ajouté à chaque sortie et le modèle mesuré complète quelques tokens, dont le nombre de tête est sa réponse. Le format
+    est ainsi le même pour tous les modèles comparés.
     """
     prompts = prompts or [modeles.prompt_texte(tok, ex["question"], systeme) for ex in exemples]
     t0 = time.time()
@@ -62,7 +66,14 @@ def exactitude(model, tok, exemples: list[dict], mode: str = "nombre", max_new_t
     if mode == "nombre":
         # Format de la réponse : un gain peut venir d'une réponse mieux terminée plutôt que mieux raisonnée.
         stricts = [donnees.extraire_nombre_strict(s) == str(ex["cible"]).strip() for s, ex in zip(sorties, exemples)]
-        valides = {"strict": preuve.taux(stricts),
+        extraites = {}
+        if extraction:
+            suites = modeles.generer(model, tok, [p + s.rstrip() + extraction["suffixe"] for p, s in zip(prompts, sorties)],
+                                     max_new_tokens=extraction["max_new_tokens"], batch=batch)
+            lues = [donnees.nombre_en_tete(s) for s in suites]
+            stricts = [n == str(ex["cible"]).strip() for n, ex in zip(lues, exemples)]
+            extraites = {"part_extraite": round(sum(n is not None for n in lues) / max(len(lues), 1), 4)}
+        valides = {"strict": preuve.taux(stricts), **extraites,
                    "part_sans_answer": round(sum("Answer:" not in s for s in sorties) / max(len(sorties), 1), 4),
                    "part_tronque": round(sum(len(tok(s, add_special_tokens=False)["input_ids"]) >= max_new_tokens - 1
                                              for s in sorties) / max(len(sorties), 1), 4)}
@@ -111,7 +122,8 @@ def evaluer(model, tok, cfg, exemples: list[dict] | None = None, textes_ppl: lis
     if exemples:
         res["tache"] = exactitude(model, tok, exemples, ev.get("mode", "nombre"), ev.get("max_new_tokens", 96),
                                   systeme(cfg), ev.get("batch", 16),
-                                  etiquettes=donnees.etiquettes(cfg.donnees) if cfg.get("donnees") else None)
+                                  etiquettes=donnees.etiquettes(cfg.donnees) if cfg.get("donnees") else None,
+                                  extraction=ev.get("extraction"))
     nr = ev.get("non_regression")
     if nr:
         # Une tâche hors du sujet entraîné, que le modèle de départ réussit : elle ne doit pas se dégrader.

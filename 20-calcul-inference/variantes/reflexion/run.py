@@ -1,9 +1,10 @@
-"""Réflexion contre vote, à coût égal : deux façons de dépenser plus de calcul à l'inférence sur la même question.
+"""Réflexion contre réponse directe et vote, à coût égal : deux façons de dépenser plus de calcul à l'inférence.
 
-Gemma 4 peut réfléchir avant de répondre (réflexion activée par le gabarit de conversation) : une seule réponse,
-longue. L'exemple 20 dépense le calcul autrement : plusieurs réponses courtes et un vote. Les deux sont mesurés sur les
-mêmes problèmes de mathématiques de compétition (MATH niveau 5, réponses numériques), et le vote est pris sur autant de réponses qu'il en faut pour égaler les tokens de la réflexion.
-Coût = tokens générés (la génération domine le temps). Génération par vLLM, dans son propre venv.
+Gemma 4 peut réfléchir avant de répondre (réflexion activée par le gabarit de conversation) : une seule réponse, dont le
+raisonnement reste hors de la sortie. L'exemple 20 dépense le calcul autrement : plusieurs réponses et un vote. La
+consigne (`consigne`) est la même dans tous les modes. Le vote est pris sur autant de réponses qu'il en faut pour égaler
+les tokens de la réflexion, dans la limite de `n_echantillons`. Coût = tokens générés (la génération domine le temps).
+Génération par vLLM, dans son propre venv.
 """
 
 import collections
@@ -72,12 +73,12 @@ def main():
                      "part_tronquee": tronquee([n for t in tok_ech for n in t], ev.max_new_tokens),
                      "tokens_moyens": round(sum(map(sum, tok_ech)) / len(qs), 1),
                      "courbe": {f"k={j}": round(sum(juste(r[:j], q) for r, q in zip(ech, qs)) / len(qs), 4)
-                                for j in (1, 2, 4, 8, 16, 32) if j <= N}}
+                                for j in (1, 2, 4, 8, 16, 32, 64, 128) if j <= N}}
 
     ecarts = {"reflexion_moins_glouton": preuve.difference_appariee(res["glouton"]["succes"], res["reflexion"]["succes"]),
               "reflexion_moins_vote_cout_egal": preuve.difference_appariee(res["vote_cout_egal"]["succes"], res["reflexion"]["succes"]),
               "vote_N_moins_glouton": preuve.difference_appariee(res["glouton"]["succes"], res["vote_N"]["succes"])}
-    atteint = int(ecarts["reflexion_moins_glouton"]["ic95"][0] > 0)
+    atteint = int(all(ecarts[c]["ic95"][0] > 0 for c in ("reflexion_moins_glouton", "reflexion_moins_vote_cout_egal")))
     print(f"[critère] réflexion − glouton {ecarts['reflexion_moins_glouton']['difference']:+.3f} "
           f"{ecarts['reflexion_moins_glouton']['ic95']} -> {'atteint' if atteint else 'non atteint'} ; réflexion − vote à "
           f"{k} réponses (même coût) {ecarts['reflexion_moins_vote_cout_egal']['difference']:+.3f} {ecarts['reflexion_moins_vote_cout_egal']['ic95']}")
