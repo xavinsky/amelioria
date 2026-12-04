@@ -27,6 +27,8 @@ import yaml
 
 DEPOT = Path(__file__).resolve().parents[2]
 MARQUEURS = {"demontre": "[!DEMONTRE]", "non-prouve": "[!NONPROUVE]", "a-reexaminer": "[!AREEXAMINER]", "pret-a-tester": "[!PRETATESTER]", "non-teste": "[!NONTESTE]"}
+# Classe d'un carré de la carte d'avancement selon le statut, dans l'ordre des barres de famille
+CLASSES = {"demontre": "proven", "pret-a-tester": "ready", "non-prouve": "unproven", "a-reexaminer": "review"}
 # Largeur moyenne d'un caractère dans une case de l'arbre : nom de méthode (serif gras 11,5 px),
 # critère (serif 10,5 px)
 CHAR_FEUILLE, CHAR_CRITERE = 6.4, 5.6
@@ -69,6 +71,7 @@ class Catalogue:
         self.categories = {c["id"]: c for c in data["categories"]}
         self.methodes = {m["dossier"][:2]: m for m in data["methodes"]}
         self.exemples = data["exemples"]
+        self.statuts = data["statuts"]
         self.couts = data["couts"]
         self.contraintes = data["contraintes"]
         self.fiches = {}  # numéro de méthode -> id de la section qui la présente
@@ -165,7 +168,7 @@ class Catalogue:
         if (DEPOT / m["dossier"] / "infra").is_dir():
             texte += " La version grosse infra n'a jamais été exécutée."
         return (f"> [!WARNING]\n> {texte} La raison figure dans le tableau « Essayer dans le dépôt » ; "
-                "les pistes pour y arriver : [Travail en cours](#travail-en-cours).\n\n")
+                "les pistes pour y arriver : [Statut des exemples](#statut-des-exemples).\n\n")
 
     def essayer(self, num, source):
         """Section « Essayer dans le dépôt » : exemples, statut, résultat mesuré, commandes."""
@@ -189,6 +192,61 @@ class Catalogue:
                 "`make verifier` contrôle d'abord les prérequis. Installation : [Installer et lancer](#installer).\n\n"
                 f"```bash\nmake install EXTRAS=1\nmake test EX={self.ident(num)}\nmake run EX={self.ident(num)}\n```\n")
 
+    def ancre_exemple(self, num, exemple):
+        """Identifiant de la ligne d'un exemple dans le tableau complet."""
+        return f"ex-{self.ident(num).lower()}-{self.variante(exemple) or 'principal'}"
+
+    def carte(self, section, slug):
+        """Carte d'avancement : par catégorie, un carré par exemple local, coloré selon son statut. Renvoie le
+        HTML (sans ligne vide : un bloc HTML Markdown s'arrête à la première), les ancres visées et les ancres
+        que le tableau complet doit porter."""
+        cibles, ancres, colonnes, totaux = [], [], [], []
+
+        def lien(cible, classe, contenu, titre=""):
+            cibles.append(cible)
+            infobulle = f' title="{esc(titre)}" aria-label="{esc(titre)}"' if titre else ""
+            return f'<a class="{classe}" href="#{cible}"{infobulle}>{contenu}</a>'
+
+        def carre(num, e):
+            css = CLASSES[e["statut"]]
+            titre = f"{self.ident(num)} · {self.variante(e) or 'principal'} · {self.statuts[e['statut']].lower()}"
+            ancres.append(self.ancre_exemple(num, e))
+            return lien(self.ancre_exemple(num, e), f"carre {css}", "", titre)
+
+        for cat in self.categories.values():
+            methodes, tous = [], []
+            for num, m in self.methodes.items():
+                if m["categorie"] != cat["id"]:
+                    continue
+                exemples = [e for e in self.exemples_de(num) if e["statut"] in CLASSES]
+                tous += [(num, e) for e in exemples]
+                page = f"{self.fiches[num]}-exemple"
+                methodes.append(
+                    f'<div class="carte-methode"><div>{lien(page, "carte-code", self.ident(num))} '
+                    f'{"".join(carre(num, e) for e in exemples)}</div>{lien(page, "carte-titre", esc(m["carte"]))}</div>')
+            prouves = sum(e["statut"] == "demontre" for _, e in tous)
+            totaux.append((prouves, len(tous)))
+            titre = f"{section}--{slug(self.titre_categorie(cat))}"
+            tries = sorted(tous, key=lambda x: list(CLASSES).index(x[1]["statut"]))
+            colonnes.append(
+                f'<div class="carte-famille">{lien(titre, "carte-entete", f"{cat['code']} {prouves}/{len(tous)}", cat["titre"])}'
+                f'<div class="carte-barre">{"".join(carre(n, e) for n, e in tries)}</div>{"".join(methodes)}</div>')
+        prouves, total = (sum(x) for x in zip(*totaux))
+        presents = {e["statut"] for e in self.exemples if e["statut"] in CLASSES}
+        legende = "".join(f'<span><span class="carre {css}"></span> {esc(self.statuts[s].lower())}</span>'
+                          for s, css in CLASSES.items() if s in presents)
+        corps = (f'<div class="carte"><p class="carte-total">{prouves} démonstrations prouvées sur {total} '
+                 f'({round(100 * prouves / total)} %)</p><div class="carte-familles">{"".join(colonnes)}</div>'
+                 f'<p class="carte-legende">{legende}</p></div>')
+        aide = ("Un carré par démonstration sur le GPU local (versions grosse infra exclues). Sur la ligne d'une "
+                "méthode, le premier carré est l'exemple principal. Un carré mène au détail de son résultat, un code "
+                "de méthode à la page de ses exemples, un code de famille à son tableau.")
+        return f"## Vue d'ensemble\n\n{aide}\n\n{corps}", cibles, ancres
+
+    @staticmethod
+    def titre_categorie(cat):
+        return f"{cat['code']} · {cat['titre']}"
+
     def tableau_complet(self):
         """Tous les exemples, par catégorie."""
         blocs = []
@@ -198,11 +256,14 @@ class Catalogue:
                 if m["categorie"] != cat["id"]:
                     continue
                 for e in self.exemples_de(num):
-                    var = self.lien_code(e["chemin"], f"`{self.variante(e) or 'principal'}`")
+                    var = (f'<span id="{self.ancre_exemple(num, e)}" class="ancre-exemple"></span>'
+                           + self.lien_code(e["chemin"], f"`{self.variante(e) or 'principal'}`"))
                     reserve = f" — *{cellule(e['reserve'])}*" if e.get("reserve") else ""
-                    lignes.append(f"| {self.lien(num)} | {var} | {MARQUEURS[e['statut']]} "
-                                  f"| {cellule(e.get('resultat', 'calcul à lancer'))}{reserve} | {self.durees(e)} |")
-            blocs.append(f"## {cat['code']} · {cat['titre']}\n\n{cat['resume']}\n\n"
+                    piste = (f"<br>**Piste** : {cellule(e['piste'])}"
+                             if e.get("piste") and e["statut"] != "demontre" else "")
+                    lignes.append(f"| {self.lien(num)} | {var} | {MARQUEURS[e['statut']]}{self.essais(e)} "
+                                  f"| {cellule(e.get('resultat', 'calcul à lancer'))}{reserve}{piste} | {self.durees(e)} |")
+            blocs.append(f"## {self.titre_categorie(cat)}\n\n{cat['resume']}\n\n"
                          "| Méthode | Exemple | Statut | Résultat mesuré | Durée |\n|---|---|---|---|---|\n"
                          + "\n".join(lignes))
         return "\n\n".join(blocs) + "\n"
@@ -226,33 +287,15 @@ class Catalogue:
                 + f"\n\nCalcul et temps : {self.couts['hypothese']}. Statuts des exemples : "
                 "[Statut des exemples](#statut-des-exemples).\n")
 
-    def travaux(self):
-        """Page « Travail en cours » : exemples locaux démontrés, exemples locaux à démontrer (avec la piste),
-        versions grosse infra en attente d'une infra cloud (matériel et durée estimée)."""
-        demontres, a_faire = [], []
-        for num, m in self.methodes.items():
-            for e in self.exemples_de(num):
-                var = self.variante(e)
-                nom = self.lien(num) + (f" · `{var}`" if var else "") + f" · {self.lien_code(e['chemin'], 'code')}"
-                ligne = f"| {nom} | {cellule(e.get('fait', ''))} | {cellule(e.get('resultat', 'calcul à lancer'))} |"
-                if e["statut"] == "demontre":
-                    demontres.append(ligne)
-                else:
-                    a_faire.append(ligne + f" {cellule(e.get('piste', ''))} |")
+    def versions_cloud(self):
+        """Versions grosse infra : ce que fait chacune, matériel visé et durée estimée."""
         cloud = [f"| {self.lien(num)} | {cellule(m['infra']['fait'])} | {m['infra']['materiel']} "
                  f"| {m['infra']['duree_estimee']} |"
                  for num, m in self.methodes.items() if m.get("infra")]
-        return (f"## En local : démontrés ({len(demontres)})\n\n"
-                "Le gain de la méthode est mesuré et net, sur le GPU local de 12 Go.\n\n"
-                "| Exemple | Ce qu'il fait | Résultat mesuré |\n|---|---|---|\n" + "\n".join(demontres)
-                + f"\n\n## En local : à démontrer ({len(a_faire)})\n\n"
-                "Ces exemples s'exécutent sur le GPU local, mais leur résultat ne prouve pas encore le gain de la "
-                "méthode (statut « prêt à tester » : le code de la démonstration est écrit, le calcul reste à lancer). La dernière colonne dit ce qui doit changer.\n\n"
-                "| Exemple | Ce qu'il fait | Résultat mesuré | Piste d'amélioration |\n|---|---|---|---|\n"
-                + "\n".join(a_faire)
-                + f"\n\n## Sur cloud : en attente d'une infra cloud ({len(cloud)})\n\n"
+        return (f"## Sur cloud : en attente d'une infra cloud ({len(cloud)})\n\n"
                 "Les versions grosse infra (dossier `infra/` de chaque méthode) demandent des GPU de centre de calcul. "
-                "Leur code est fourni, mais aucune n'a été exécutée ; les durées sont des estimations.\n\n"
+                "Leur code est fourni, mais aucune n'a été exécutée ; les durées sont des estimations. Si vous pouvez "
+                "prêter une machine multi-GPU, [écrivez-moi](mailto:contact@tekio.org).\n\n"
                 "| Méthode | Ce que fait la version infra | Matériel visé | Durée estimée |\n|---|---|---|---|\n"
                 + "\n".join(cloud) + "\n")
 

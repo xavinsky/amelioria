@@ -53,6 +53,7 @@ contraintes:
     verificateur: réponses vérifiables
   remelange: remélanger du général
 
+# carte (chaque méthode) : titre de la méthode dans la carte d'avancement (/viewall et site).
 # code : 4 lettres lisibles en anglais comme en français ; une méthode est désignée par le code de sa
 # catégorie suivi de son numéro (SIGN05), accepté aussi par EX= dans les commandes make.
 # infra (chaque méthode) : ce que fait la version grosse infra, le matériel visé et une durée estimée, jamais mesurée.
@@ -82,6 +83,7 @@ methodes:
   - dossier: 01-pre-entrainement-continu
     titre: Pré-entraînement continu
     court: "Pré-entraînement"
+    carte: pré-entraînement
     categorie: donnees
     infra: {fait: "Pré-entraînement continu de Llama-3.1-8B sur environ 2 milliards de tokens.", materiel: "8×H100", duree_estimee: "9 à 12 h"}
     regroupe: "Continued pretraining, DAPT, adaptation à une langue, MLM continu"
@@ -95,6 +97,7 @@ methodes:
   - dossier: 02-fine-tuning-supervise
     titre: Fine-tuning supervisé
     court: "SFT"
+    carte: fine-tuning
     categorie: donnees
     infra: {fait: "SFT complet de Llama-3.1-8B-Instruct sur GSM8K (FSDP2).", materiel: "8×H100", duree_estimee: "20 à 40 min"}
     regroupe: "SFT, instruction tuning, fine-tuning complet"
@@ -108,6 +111,7 @@ methodes:
   - dossier: 03-peft
     titre: "PEFT (LoRA, QLoRA...)"
     court: "LoRA, QLoRA"
+    carte: PEFT
     categorie: donnees
     infra: {fait: "QLoRA sur Llama-3.3-70B.", materiel: "8×H100", duree_estimee: "45 min à 1 h 30"}
     regroupe: "LoRA, QLoRA, DoRA, rsLoRA, PiSSA, LoHa, LoKr, IA³, prompt et prefix tuning"
@@ -120,6 +124,7 @@ methodes:
   - dossier: 04-optimisation-preferences
     titre: Optimisation des préférences
     court: "DPO"
+    carte: préférences
     categorie: signal
     infra: {fait: "DPO recette Tülu 3 sur Llama-3.1-8B, 272 000 paires.", materiel: "8×H100", duree_estimee: "3 à 10 h"}
     regroupe: "DPO, IPO, rDPO, SLiC, APO, NCA, BCO, SPPO, ORPO, SimPO, CPO, KTO ; variante DPO itératif"
@@ -132,6 +137,7 @@ methodes:
   - dossier: 05-rl-en-ligne
     titre: RL en ligne
     court: "RL"
+    carte: RL en ligne
     categorie: signal
     infra: {fait: "RL DAPO sur Qwen2.5-7B avec vLLM.", materiel: "8×H100", duree_estimee: "6 à 15 h"}
     regroupe: "RLHF, RLAIF, RLVR ; GRPO, Dr.GRPO, DAPO, GSPO, CISPO, RLOO ; PPO en infra ; variante modèle de récompense"
@@ -144,6 +150,7 @@ methodes:
   - dossier: 06-distillation
     titre: Distillation
     court: "Distillation"
+    carte: distillation
     categorie: signal
     infra: {fait: "Distillation de Llama-3.1-8B vers Llama-3.2-1B.", materiel: "8×H100", duree_estimee: "20 à 40 min"}
     regroupe: "Logits (KD), séquences, on-policy (GKD) ; variante classifieur encodeur"
@@ -156,6 +163,7 @@ methodes:
   - dossier: 07-donnees-synthetiques
     titre: Données synthétiques
     court: "Données synth."
+    carte: données synth.
     categorie: signal
     infra: {fait: "Génération par un 72B et rejection sampling, puis SFT d'un 7B.", materiel: "8×H100", duree_estimee: "1 à 2 h"}
     regroupe: "Rejection sampling (RFT/STaR), Self-Instruct, critique-révision (Constitutional AI)"
@@ -168,6 +176,7 @@ methodes:
   - dossier: 08-fusion-modeles
     titre: Fusion de modèles
     court: "Fusion"
+    carte: fusion
     categorie: chirurgie
     infra: {fait: "Fusion de trois 7B spécialisés (instruct, maths, code), puis évaluation.", materiel: "1 GPU", duree_estimee: "~1 h"}
     regroupe: "Model soups, SLERP, task arithmetic, TIES, DARE ; mergekit, fusion évolutionnaire"
@@ -180,6 +189,7 @@ methodes:
   - dossier: 09-edition-connaissances
     titre: Édition de connaissances
     court: "Édition"
+    carte: édition
     categorie: chirurgie
     infra: {fait: "ROME et MEMIT sur Llama-3-8B (EasyEdit).", materiel: "1 GPU 80 Go", duree_estimee: "15 à 30 min"}
     regroupe: "ROME, FT-L ; MEMIT, AlphaEdit en infra"
@@ -192,6 +202,7 @@ methodes:
   - dossier: 10-desapprentissage
     titre: Désapprentissage
     court: "Désapprentissage"
+    carte: désapprentissage
     categorie: chirurgie
     infra: {fait: "Désapprentissage NPO sur le banc TOFU, Llama-3.1-8B.", materiel: "1 GPU 80 Go", duree_estimee: "30 min à 1 h"}
     regroupe: "Gradient ascent, gradient difference, NPO, IDK ; TOFU, open-unlearning"
@@ -205,6 +216,7 @@ methodes:
   - dossier: 11-pilotage-activations
     titre: Pilotage par activations
     court: "Pilotage"
+    carte: pilotage
     categorie: chirurgie
     infra: {fait: "Pilotage d'un modèle de 70B, inférence seule.", materiel: "2 à 4 GPU 80 Go", duree_estimee: "20 à 40 min"}
     regroupe: "Steering vectors (ActAdd, CAA), abliteration"
@@ -217,6 +229,7 @@ methodes:
   - dossier: 12-extension-contexte
     titre: Extension de contexte
     court: "Contexte"
+    carte: contexte
     categorie: remodeler
     infra: {fait: "Extension de Mistral-7B à 32k tokens (YaRN).", materiel: "8×H100", duree_estimee: "5 à 8 h"}
     regroupe: "Position Interpolation, NTK dynamique, YaRN, ABF"
@@ -230,6 +243,7 @@ methodes:
   - dossier: 13-extension-vocabulaire
     titre: Extension de vocabulaire
     court: "Vocabulaire"
+    carte: vocabulaire
     categorie: remodeler
     infra: {fait: "Extension de vocabulaire de Llama-3.1-8B pour une nouvelle langue.", materiel: "8×H100", duree_estimee: "10 à 14 h"}
     regroupe: "Added tokens, fusion BPE, init par moyenne, entraînement en 2 phases"
@@ -243,6 +257,7 @@ methodes:
   - dossier: 14-croissance-architecture
     titre: Croissance d'architecture
     court: "Croissance"
+    carte: croissance
     categorie: remodeler
     infra: {fait: "Croissance de Mistral-7B à 10,7B paramètres et cicatrisation.", materiel: "8×H100", duree_estimee: "1 à 1,5 jour"}
     regroupe: "Depth up-scaling (SOLAR), block expansion (LLaMA Pro), upcycling MoE"
@@ -256,6 +271,7 @@ methodes:
   - dossier: 15-quantification
     titre: Quantification
     court: "Quantification"
+    carte: quantification
     categorie: remodeler
     infra: {fait: "Quantification GPTQ d'un 8B et évaluation.", materiel: "1 GPU 40 à 80 Go", duree_estimee: "~1 h"}
     regroupe: "bitsandbytes, torchao, GPTQ, AWQ, QAT ; variante GGUF llama.cpp"
@@ -268,6 +284,7 @@ methodes:
   - dossier: 16-elagage
     titre: Élagage
     court: "Élagage"
+    carte: élagage
     categorie: remodeler
     infra: {fait: "Élagage Minitron de Llama-3.1-8B avec distillation.", materiel: "8×H100", duree_estimee: "~3 jours"}
     regroupe: "Magnitude, Wanda, 2:4, suppression de couches, réduction de largeur + cicatrisation"
@@ -281,6 +298,7 @@ methodes:
   - dossier: 17-optimisation-prompt
     titre: Optimisation du prompt
     court: "Prompt"
+    carte: prompt
     categorie: inference
     infra: {fait: "Optimisation de prompt sur un 72B servi par vLLM (DSPy).", materiel: "4 GPU", duree_estimee: "1 à 2 h"}
     regroupe: "Instruction, CoT, few-shot (aléatoire / par similarité), OPRO ; DSPy en infra"
@@ -293,6 +311,7 @@ methodes:
   - dossier: 18-rag
     titre: RAG
     court: "RAG"
+    carte: RAG
     categorie: inference
     infra: {fait: "RAG de production : Qdrant, TEI et un 72B AWQ.", materiel: "2 GPU", duree_estimee: "20 à 30 min"}
     regroupe: "BM25, dense, hybride RRF, reranker ; Qdrant + TEI + vLLM en infra"
@@ -305,6 +324,7 @@ methodes:
   - dossier: 19-outils-agents
     titre: Outils et agents
     court: "Outils"
+    carte: outils
     categorie: inference
     infra: {fait: "Agent à outils sur un 72B servi par vLLM.", materiel: "4 GPU", duree_estimee: "20 à 40 min"}
     regroupe: "Function calling, boucle agentique"
@@ -317,6 +337,7 @@ methodes:
   - dossier: 20-calcul-inference
     titre: Calcul à l'inférence
     court: "Inférence"
+    carte: inférence
     categorie: inference
     infra: {fait: "Calcul à l'inférence : 64 réponses par question et modèle de récompense.", materiel: "8×H100", duree_estimee: "30 min à 1 h"}
     regroupe: "Self-consistency, best-of-N (RM, vraisemblance), self-refine, pass@N"

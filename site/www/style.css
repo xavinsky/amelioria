@@ -891,3 +891,33 @@ pre.mermaid{background:#FFFFFF; box-shadow:var(--shadow-card); padding:14px; mar
   text-align:center; color:#374151;}
 .md-card pre.mermaid{box-shadow:none; border:1px solid var(--line);}
 pre.mermaid svg{max-width:100%; height:auto;}
+
+/* Carte d'avancement des exemples : une colonne par famille, un carré par démonstration */
+.carte{background:var(--card); box-shadow:var(--shadow-card); padding:10px 12px; margin:8px 0 14px;}
+.md .carte p{margin:0;}
+.md .carte a{border-bottom:none;}
+.carte-total{font-family:var(--font-display); font-weight:700; font-size:1.1em; padding-bottom:8px;}
+.carte-familles{display:grid; grid-template-columns:repeat(auto-fill, minmax(138px, 1fr)); gap:14px 10px;}
+.md .carte a.carte-entete{display:block; font-family:var(--font-display); font-weight:700; color:var(--accent);}
+.carte-barre{display:flex; flex-wrap:wrap; gap:2px; padding:3px 0 7px; margin-bottom:7px; border-bottom:2px solid var(--accent);}
+.carte-methode{margin-bottom:8px; line-height:1.35;}
+.md .carte a.carte-code{font-family:var(--font-display); font-weight:700; color:var(--ink); margin-right:3px;}
+.md .carte a.carte-titre{display:block; font-size:.88em; color:var(--muted);}
+.md .carte a.carte-code:hover, .md .carte a.carte-titre:hover, .md .carte a.carte-entete:hover{text-decoration:underline;}
+.carre{display:inline-block; width:12px; height:12px; vertical-align:-1px; margin-right:2px;}
+.carte-barre .carre{margin-right:0;}
+.carre.proven{background:var(--sec2);}
+.carre.unproven{background:var(--sec4);}
+.carre.review{background:#B3261E;}
+.carre.ready{background:var(--sec1);}
+a.carre:hover, a.carre:focus-visible{outline:2px solid var(--ink); outline-offset:1px;}
+.carte-legende{display:flex; flex-wrap:wrap; gap:4px 14px; font-size:.88em; padding-top:4px;}
+.md tr.flash td{animation:carte-flash 1.8s ease-out;}
+@keyframes carte-flash{0%, 40%{background:var(--sec4-soft);}}
+
+/* Tableau des exigences d'une preuve : intitulés lisibles en première colonne, texte à la ligne partout
+   (une cellule de texte contenant une seule commande n'est pas une cellule de commande) */
+.md h2[id$="--ce-qu-exige-une-preuve"] + table td:first-child,
+.md h2[id$="--ce-qu-exige-une-preuve"] + .table-wrap td:first-child{width:28%; min-width:11em; font-weight:700;}
+.md h2[id$="--ce-qu-exige-une-preuve"] + table td,
+.md h2[id$="--ce-qu-exige-une-preuve"] + .table-wrap td{white-space:normal;}

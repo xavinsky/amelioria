@@ -399,10 +399,12 @@ function route(id){
   if (panel) showSection(panel.id.slice("panel-".length));
   else showPage(target.closest(".page-main").id.slice("mainpage-".length));
   scrollElementIntoMainRoot(target);
-  if (target.classList.contains("lex-entry")){
-    target.classList.remove("flash");
-    void target.offsetWidth;
-    target.classList.add("flash");
+  const flashed = target.classList.contains("lex-entry") ? target
+    : target.classList.contains("ancre-exemple") ? target.closest("tr") : null;
+  if (flashed){
+    flashed.classList.remove("flash");
+    void flashed.offsetWidth;
+    flashed.classList.add("flash");
   }
 }
 

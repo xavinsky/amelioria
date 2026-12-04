@@ -41,6 +41,10 @@ Un README se lit donc aussi bien sur GitHub que sur le site : mêmes titres de s
 
 `[!DEMONTRE]`, `[!NONPROUVE]`, `[!NONTESTE]` sont rendus en badges avec infobulle ; en tête d'une puce ou d'une ligne de tableau, `[!NONTESTE]` grise l'élément. Ils servent dans les sections générées et peuvent servir dans le texte.
 
+## Carte d'avancement
+
+Front matter `catalogue: true` (page [Statut des exemples](content/depot/preuve/01-statut-des-exemples.md)) : après l'introduction de la page, une colonne par catégorie et un carré par exemple local, coloré selon son statut dans `exemples.yaml`. Les tableaux détaillés donnent la piste de chaque exemple non démontré, et la page se termine par les versions grosse infra. Un carré mène à la ligne de l'exemple, un code de méthode à sa page Exemple de code, un code de catégorie à son tableau. Le titre court d'une méthode est son champ `carte`.
+
 ## Arbre de décision
 
 Front matter `arbre:` (format dans la docstring de `build/catalogue.py`) : une question par colonne, des méthodes empilées de la moins chère à la plus lourde. Chaque feuille prend la couleur de la catégorie de sa méthode et mène à sa fiche dès qu'elle existe.

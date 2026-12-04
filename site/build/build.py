@@ -31,7 +31,7 @@ du dépôt (build/fiches.py), une page Concept et une page Exemple par méthode,
 exemples.yaml et docs/references.md (build/catalogue.py). `references` (libellé → URL) donne la section
 « Références ». `arbre` décrit l'arbre de décision général et `decision` le graphe de décision d'un cas, rendus
 en SVG en tête de la section ;
-`catalogue: true` insère le tableau de tous les exemples ; `travaux: true` ajoute les tableaux de la page « Travail en cours » ; `compteurs: true` remplace `{{demontres}}`,
+`catalogue: true` insère la carte d'avancement (un carré par exemple, lié à sa ligne) avant le premier titre de la page, puis, à la fin, le tableau de tous les exemples et celui des versions grosse infra ; `compteurs: true` remplace `{{demontres}}`,
 `{{exemples}}`, `{{infra}}`... par les chiffres du catalogue (Catalogue.compteurs) ; `comparatif: <catégorie>` le tableau comparatif des
 méthodes d'une catégorie. Marqueurs de statut des exemples :
 `[!DEMONTRE]`, `[!NONPROUVE]`, `[!AREEXAMINER]`, `[!NONTESTE]`.
@@ -333,10 +333,11 @@ def insert_depot(body, meta, depot, path):
                 raise BuildError(f"{path}: compteur inconnu {re.search(r'{{[^}]*}}', body).group(0)}")
         if meta.get("comparatif"):
             body = body.rstrip() + "\n\n## Comparer les méthodes\n\n" + depot.comparatif(meta["comparatif"])
-        if meta.get("travaux"):
-            body = body.rstrip() + "\n\n" + depot.travaux()
         if meta.get("catalogue"):
-            body = body.rstrip() + "\n\n" + depot.bilan() + "\n\n" + depot.tableau_complet()
+            carte, depot.liens_carte, depot.ancres_carte = depot.carte(meta["id"], slugify)
+            intro, titre, suite = body.partition("\n## ")
+            body = "\n\n".join([intro.rstrip(), carte, depot.bilan(), (titre + suite).strip(), depot.tableau_complet(),
+                                depot.versions_cloud()])
     except ValueError as err:
         raise BuildError(str(err)) from None
     if meta.get("references"):
@@ -386,6 +387,9 @@ def load_sections(site, renderer, depot):
                     body += "\n\n## Documentation\n\n" + "".join(
                         f"- [{label}]({url})\n" for label, url in meta["docs"].items())
                 body_html, anchors = renderer.render(body, path, sec_id, syntax)
+                if meta.get("catalogue"):
+                    renderer.links += [(path, c) for c in depot.liens_carte]
+                    anchors += dict.fromkeys(depot.ancres_carte)
                 description = meta.get("description") or describe(body_html)
                 if meta.get("schema"):
                     for node in meta["schema"].get("nodes", {}).values():
