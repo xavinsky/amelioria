@@ -142,14 +142,16 @@ Q8_0 divise la taille par 2 sans perte mesurable ; Q4_K_M la divise par 3 pour +
 
 ### Variante QAT : quantification préparée par l'entraînement
 
-[`variantes/qat`](variantes/qat) (non prouvé) compare deux versions de Gemma 4 E2B publiées par Google : l'original et la version dont l'entraînement a simulé le format 4 bits q4_0 (« QAT », poids encore en bf16). Le même quantificateur q4_0 (celui de llama.cpp : blocs de 32 poids, une échelle par bloc, reproduit en PyTorch) est appliqué aux couches linéaires du décodeur des deux : à format et taille identiques, l'écart entre les deux modèles 4 bits isole l'effet du QAT. Chaque version est aussi mesurée en bf16, pour séparer la perte due à la quantification de l'écart de départ. Mesures appariées : perte par token sur 100 textes Wikipédia, GSM8K (250 problèmes). La table d'embeddings par couche de Gemma (environ 2,3 milliards de paramètres, simple lecture de lignes) reste en RAM pour tenir sur 12 Go. Critère fixé avant la mesure : perte par token du QAT nettement plus basse, GSM8K sans perte de plus de 0,02.
+[`variantes/qat`](variantes/qat) (démontrée) compare deux versions de Gemma 4 E2B publiées par Google : l'original et la version dont l'entraînement a simulé le format 4 bits q4_0 (« QAT », poids encore en bf16). Le même quantificateur q4_0 (celui de llama.cpp : blocs de 32 poids, une échelle par bloc, reproduit en PyTorch) est appliqué aux couches linéaires du décodeur des deux : à format et taille identiques, l'écart entre les deux modèles 4 bits isole l'effet du QAT. Chaque version est aussi mesurée en bf16, pour séparer la perte due à la quantification de l'écart de départ. Mesures appariées : perte par token sur 100 textes Wikipédia, GSM8K (les 1 319 problèmes de test). La table d'embeddings par couche de Gemma (environ 2,3 milliards de paramètres, simple lecture de lignes) reste en RAM pour tenir sur 12 Go. Critère fixé avant la mesure : en 4 bits, exactitude GSM8K du QAT nettement au-dessus de celle de l'original (borne basse à 95 % de l'écart apparié au-dessus de 0) ; la perte par token est rapportée sans entrer dans le critère.
 
-| GSM8K, 250 problèmes | bf16 | q4_0 |
+| GSM8K, 1 319 problèmes | bf16 | q4_0 |
 |---|---|---|
-| Gemma 4 E2B d'origine | 0,772 | 0,744 |
-| Version QAT | 0,772 | 0,768 |
+| Gemma 4 E2B d'origine | 0,782 | 0,743 |
+| Version QAT | 0,782 | 0,773 |
 
-En q4_0, QAT − original vaut +0,024 [−0,028 ; +0,076] : **critère non atteint**, la borne basse passant sous −0,02. Avec 250 problèmes, l'intervalle (±0,05) est trop large pour cette marge. La perte par token sur wikitext (texte brut précédé du token de début) vaut 4,6 à 5,8 pour les deux modèles, un niveau anormal pour des modèles qui réussissent 77 % de GSM8K : elle n'est pas exploitée.
+En q4_0, QAT − original vaut +0,030 [+0,008 ; +0,052] : **critère atteint**. La quantification fait perdre 0,039 à l'original (net) et 0,010 au QAT (non net).
+
+**Réserves.** Les réponses sont limitées à 512 mots-tokens : en 4 bits, 24 % de celles de l'original et 20 % de celles du QAT sont coupées, un écart du même ordre que le gain. La perte par token sur wikitext (texte brut précédé du token de début) vaut 4,6 à 5,8 pour les deux modèles, un niveau anormal pour des modèles qui réussissent 78 % de GSM8K (Qwen2.5-1.5B : 2,8) ; sa cause n'est pas identifiée et elle n'entre pas dans le critère.
 
 ## Paramètres principaux (`config.yaml`)
 

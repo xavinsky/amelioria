@@ -137,13 +137,19 @@ python run.py --set modele.api_base=http://localhost:8000/v1 --set modele.nom=Qw
 
 ## Variantes
 
-### Décodage spéculatif : aller plus vite sans changer les réponses
+### Décodage spéculatif : aller plus vite à exactitude équivalente
 
-[`variantes/speculatif`](variantes/speculatif) (non prouvée) : Qwen2.5-0.5B-Instruct propose des tokens, la cible les vérifie en une passe et garde ceux qu'elle aurait choisis (`assistant_model` de transformers) ; en glouton, la sortie est censée être celle de la cible seule, seul le temps change. C'est le principe des assistants MTP de Gemma 4. Mesures prompt par prompt sur GSM8K, 3 graines.
-
-**Ce que la mesure ne prouve pas** : un gain utile en production. Les sorties ne sont identiques qu'en float32, et la cible assistée en float32 reste plus lente que la cible seule en bf16.
+[`variantes/speculatif`](variantes/speculatif) (démontrée) : Qwen2.5-0.5B-Instruct propose des tokens, la cible les vérifie en une passe et garde ceux qu'elle aurait choisis (`assistant_model` de transformers) ; en glouton, la sortie est censée être celle de la cible seule, seul le temps change. C'est le principe des assistants MTP de Gemma 4. Mesures prompt par prompt sur GSM8K. En bf16, les sorties ne sont pas toutes identiques : ce qui est démontré est un gain de latence à exactitude équivalente ; l'identité complète ne s'obtient qu'en float32.
 
 **Gain utile en production** (`python run.py`) : Qwen2.5-3B-Instruct assisté en bf16, les 1 319 problèmes de test de GSM8K, temps de la cible seule et assistée pris prompt par prompt en alternant l'ordre. La mesure porte sur la latence d'une requête, un prompt à la fois ; elle ne dit rien du débit d'un serveur qui traite des lots. Critère fixé avant la mesure (section `critere`) : temps par token nettement plus bas, accélération d'au moins 1,2 et exactitude équivalente (perte exclue au-delà de 3 points).
+
+| Qwen2.5-3B en bf16, un prompt à la fois | Seule | Assistée par le 0,5B |
+|---|---|---|
+| Secondes par token | 0,0147 | 0,0104 |
+| Secondes par problème | 3,87 | 2,70 |
+| Exactitude | 0,704 | 0,697 |
+
+**Critère atteint** : ×1,41, écart d'exactitude apparié −0,008 [−0,019 ; +0,004], 7,4 tokens par passe. 46 % des sorties sont identiques. Une sonde sur 100 problèmes situe ces divergences : la cible seule calculée par lots diffère d'elle-même sur 64 % des sorties, en attention eager sur 72 %, la cible assistée sur 55 %. Elles viennent du calcul en bf16.
 
 **Identité des sorties** (`python run.py --config config-identite.yaml` : Qwen2.5-1.5B-Instruct, sans pénalité de répétition, 200 problèmes par graine). Critère fixé avant la mesure : en float32, temps par token nettement plus bas avec l'assistant, au moins 95 % de sorties identiques, exactitude sans écart net. Il est atteint sur les 3 graines.
 

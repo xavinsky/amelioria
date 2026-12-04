@@ -122,7 +122,7 @@ Avec `SET="entrainement.max_steps=0"`, il n'y a pas de fine-tuning : le modèle 
 
 ## Ce que fait l'exemple
 
-> **Avertissement : apport de l'entraînement non prouvé.** Trois façons de prouver que l'entraînement apporte quelque chose après la mise à l'échelle YaRN ont échoué (clé cachée, deux codes, tâche multi-clés avec et sans tâches de récupération). YaRN seul suffit pour retrouver une clé unique ; aucun entraînement testé n'améliore la tâche multi-clés. Cet exemple ne démontre donc que la mise à l'échelle.
+> 🔴 **Avertissement : méthode à réexaminer.** Les démonstrations de l'apport d'un entraînement après la mise à l'échelle YaRN n'aboutissent pas (clé cachée, deux codes, tâche multi-clés avec et sans tâches de récupération, PoSE à ×8). YaRN seul suffit pour retrouver une clé unique ; aucun entraînement testé n'améliore la tâche multi-clés. Cet exemple ne démontre donc que la mise à l'échelle.
 
 **Le besoin** : faire lire à un modèle des documents plus longs que sa fenêtre d'origine (contrats, dossiers, historiques de conversation) sans le réentraîner.
 
@@ -161,16 +161,18 @@ python run.py --set contexte.methode=dynamic --set entrainement.max_steps=0    #
 python run.py --set contexte.methode=abf --set contexte.facteur_theta=20
 ```
 
-### Variante PoSE : passer à ×8, là où la mise à l'échelle seule ne suffit plus
+### Variante PoSE : entraîner aux positions lointaines à ×8
 
-[`variantes/pose`](variantes/pose) (non prouvée) porte SmolLM-360M de 2 048 à 16 384 tokens (YaRN ×8). L'entraînement suit PoSE (`pose.py`) : chaque bloc de 2 048 tokens est coupé en deux morceaux, le second décalé d'un saut tiré au hasard, pour que les positions vues couvrent toute la fenêtre avec la mémoire d'un bloc court. Le témoin lit les mêmes blocs, le même nombre de pas, aux positions consécutives. Mesure : clé cachée dans du texte varié à 2 048, 8 192 et 15 000 tokens (n = 100), 3 graines. Critère fixé avant la mesure (section `critere`) : à 15 000 tokens, PoSE nettement au-dessus de YaRN seul et du témoin ; à 2 048 tokens, pas plus de 0,02 de perte sur l'origine. Un dépistage (`--set pose.activer=false --set entrainement.max_steps=0`) vérifie d'abord que YaRN seul décroche à ×8 : sinon, l'entraînement n'a pas de marge à montrer.
+[`variantes/pose`](variantes/pose) (🔴 à réexaminer) porte SmolLM-360M de 2 048 à 16 384 tokens (YaRN ×8). L'entraînement suit PoSE (`pose.py`) : chaque bloc de 2 048 tokens est coupé en deux morceaux, le second décalé d'un saut tiré au hasard, pour que les positions vues couvrent toute la fenêtre avec la mémoire d'un bloc court. Le témoin lit les mêmes blocs, le même nombre de pas, aux positions consécutives. Mesure : clé cachée dans du texte varié à 2 048, 8 192 et 15 000 tokens (n = 100), 3 graines. Critère fixé avant la mesure (section `critere`) : à 15 000 tokens, PoSE nettement au-dessus de YaRN seul et du témoin ; à 2 048 tokens, pas plus de 0,02 de perte sur l'origine. Un dépistage sans entraînement (`--set pose.activer=false --set entrainement.max_steps=0`) mesure la marge que laisse YaRN seul.
 
-| Clé cachée dans du texte varié (n = 100, 1 graine) | 2 048 tokens | 8 192 tokens | 15 000 tokens |
+| Clé cachée dans du texte varié (n = 100, graine 42) | 2 048 tokens | 8 192 tokens | 15 000 tokens |
 |---|---|---|---|
 | Origine | 0,97 | 0,14 | 0,12 |
 | YaRN ×8 seul | 1,00 | 1,00 | 0,80 [0,71 ; 0,87] |
+| PoSE | 1,00 | 1,00 | 0,78 [0,69 ; 0,85] |
+| Témoin, positions consécutives | 1,00 | 1,00 | 0,78 [0,69 ; 0,85] |
 
-À 15 000 tokens, YaRN seul atteint le seuil de 0,80 du dépistage : l'entraînement PoSE n'est pas lancé, son apport n'est pas mesuré.
+**Critère non atteint** : à 15 000 tokens, PoSE − YaRN seul vaut −0,02 [−0,05 ; 0,00] et PoSE − témoin 0,00. Les graines suivantes ne sont pas calculées, le critère exigeant un succès sur chacune.
 
 ## Paramètres principaux (`config.yaml`)
 
