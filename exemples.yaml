@@ -463,14 +463,13 @@ exemples:
     prerequis: {gpu: requis}
 
   - chemin: 06-distillation
-    statut: non-prouve
-    tentatives: 2
-    fait: "Qwen2.5-3B-Instruct résout des problèmes de GSM8K ; Qwen2.5-0.5B-Instruct est entraîné sur ses solutions justes. Témoin : même entraînement sur les solutions humaines du jeu."
+    statut: demontre
+    tentatives: 3
+    fait: "Qwen2.5-3B-Instruct résout des problèmes de GSM8K ; Qwen2.5-0.5B de base est entraîné sur ses solutions justes. Témoins à nombre d'exemples égal : ses propres solutions justes (auto-distillation) et les solutions humaines du jeu."
     duree_test: "16 s"
-    duree_complet: "1 h 30"
-    resultat: "GSM8K (n = 1 319), élève Qwen2.5-0.5B de base, 1 graine : 0,363 → 0,489 distillé (+0,126, net) ; auto-distillation 0,378 ; solutions humaines 0,338 ; enseignant 0,760 ; non-régression 0,478 → 0,947"
-    reserve: "AVERTISSEMENT : critère non atteint (l'auto-distillation ne dépasse pas nettement le départ, +0,015, alors que le critère l'exige) ; une seule graine mesurée"
-    piste: "Critère centré sur distillation contre auto-distillation et contre le départ, sur 3 graines neuves."
+    duree_complet: "6 h (3 graines)"
+    resultat: "GSM8K (n = 1 319), 3 graines : départ 0,363 → distillé 0,488 ± 0,009 (+0,124 en moyenne, net sur chaque graine) ; auto-distillation 0,379 (distillé contre elle +0,109, net sur chaque graine) ; solutions humaines 0,331 ; enseignant 0,760 ; non-régression 0,478 → 0,940"
+    reserve: "le départ n'écrit pas la ligne « Answer: » dans 98 % des sorties de non-régression : le passage de 0,478 à 0,940 est surtout un gain de format, la comparaison utile est avec l'auto-distillation (0,913) ; le témoin aux solutions humaines reste sous le départ ; l'élève distillé reste loin de l'enseignant"
     prerequis: {gpu: requis}
   - chemin: 06-distillation/variantes/encodeur-classification
     statut: demontre
@@ -669,10 +668,10 @@ exemples:
 
   - chemin: 20-calcul-inference/variantes/reflexion
     statut: non-prouve
-    tentatives: 1
-    fait: "Compare, sur GSM8K, la réflexion de Gemma 4 E2B (4 bits, vLLM) au glouton et au vote sur plusieurs réponses courtes au même coût en tokens, 3 graines."
+    tentatives: 2
+    fait: "Compare la réflexion de Gemma 4 E2B (4 bits, vLLM) au glouton et au vote sur plusieurs réponses courtes au même coût en tokens, sur GSM8K et sur les problèmes de niveau 5 de MATH."
     duree_complet: "55 min"
-    resultat: "GSM8K (n = 500, 3 graines) : glouton 0,890, réflexion 0,904 (+0,014 en moyenne ; 0,000, +0,032 et +0,010 selon la graine) pour 2,6 fois plus de tokens ; vote sur 16 réponses 0,916 pour 17 fois plus"
-    reserve: "AVERTISSEMENT : critère non atteint (réflexion − glouton net sur une graine sur 3) ; le glouton, déjà à 0,89, laisse peu de marge ; à coût égal le vote ne dispose que de 2 réponses, ce qui revient à n'en lire qu'une ; sur les mêmes problèmes, le glouton varie de 0,880 à 0,896 d'une exécution à l'autre"
-    piste: "Problèmes de compétition, où le glouton reste nettement sous 0,7 sans coupure des réponses : sur 60 problèmes numériques de MATH-500 à limite égale, glouton 0,883 et réflexion 0,867."
+    resultat: "MATH niveau 5 (n = 641, 1 graine) : glouton 0,749, réflexion 0,768 (+0,019 [−0,013 ; +0,050], non net) pour 1,7 fois plus de tokens. GSM8K (n = 500, 3 graines) : glouton 0,890, réflexion 0,904 (0,000, +0,032 et +0,010 selon la graine) pour 2,6 fois plus de tokens"
+    reserve: "AVERTISSEMENT : critère non atteint sur les deux jeux (réflexion − glouton non net) ; sur MATH niveau 5, le glouton de la sonde préalable (0,717) dépasse le plafond de 0,7 fixé pour la mesure, et 4,5 % des réponses gloutonnes sont coupées à 16 000 tokens ; à coût égal le vote ne dispose que de 2 réponses, ce qui revient à n'en lire qu'une"
+    piste: "Aucune façon planifiée ; une troisième est à définir."
     prerequis: {gpu: requis}

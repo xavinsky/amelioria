@@ -148,18 +148,29 @@ python variantes/encodeur-classification/run.py                 # RoBERTa-base S
 - **Qui rédige les solutions compte plus que leur justesse** : les solutions humaines de GSM8K sont justes mais très courtes (« Ben's iPhone is 2 * 1 year = 2 years old… »). L'élève qui les imite cesse de raisonner pas à pas et chute à 0,30. Les solutions de l'enseignant, détaillées dans le style des modèles Qwen, le font progresser : +15 points par rapport au témoin.
 - C'est la recette des petits modèles de raisonnement (DeepSeek-R1-Distill, Qwen2.5-Math) : faire rédiger un modèle fort, garder ce qui est vérifié juste, entraîner le petit dessus.
 
-### Élève de base, témoin de même style
+### Démonstration : élève de base, auto-distillation à nombre d'exemples égal
 
-Élève Qwen2.5-0.5B **de base** (demandes « Question: … Answer: », départ mesuré avec 4 exemples en tête), même enseignant ; témoin de même style : l'élève entraîné sur ses propres solutions justes (auto-distillation) ; non-régression sur 1 000 problèmes d'arithmétique ; 1 graine.
+Élève Qwen2.5-0.5B **de base** (demandes « Question: … Answer: », départ mesuré avec 4 exemples en tête), même enseignant. Deux témoins entraînés de la même façon, sur le même nombre d'exemples (1 828 à 1 840 selon la graine) : l'élève sur ses propres solutions justes (auto-distillation) et sur les solutions écrites par les auteurs du jeu. Non-régression sur 1 000 problèmes d'arithmétique ; graines 43, 44 et 45.
 
-| | GSM8K (1 319) | Non-régression |
+```bash
+.venv/bin/python scripts/graines.py 06-distillation --debut 43 --n 3 --set temoin_auto.activer=true --set temoin_auto.vllm.python=.venv-vllm/bin/python --set eleve.format_texte=true --set eleve.nom=Qwen/Qwen2.5-0.5B --set evaluation.non_regression.n=1000
+```
+
+| (moyenne des 3 graines) | GSM8K (1 319) | Non-régression |
 |---|---|---|
+| Enseignant | 0,760 | 0,994 |
 | Départ | 0,363 | 0,478 |
-| Auto-distillation (1 837 solutions) | 0,378 | 0,891 |
-| Solutions humaines (2 486) | 0,338 | 0,882 |
-| **Distillé** | **0,489** | **0,947** |
+| Solutions humaines | 0,331 | 0,864 |
+| Auto-distillation | 0,379 | 0,913 |
+| **Distillé** | **0,488** | **0,940** |
 
-Écarts appariés : distillé − départ +0,126 [+0,096 ; +0,155] ; distillé − auto-distillation +0,111 [+0,082 ; +0,139] ; auto-distillation − départ +0,015 [−0,011 ; +0,041], non net. Le critère fixé avant la mesure demande distillation > auto-distillation > départ sur chaque graine : il n'est pas atteint. La distillation dépasse nettement les deux, sur une graine, avec plus d'exemples que l'auto-distillation (2 486 contre 1 837) : l'écart entre elles mêle qualité et quantité.
+| Écart apparié sur GSM8K, par graine (43, 44, 45) | Différence | Intervalle à 95 % |
+|---|---|---|
+| Distillé − départ | +0,133 · +0,115 · +0,125 | [+0,103 ; +0,162] · [+0,086 ; +0,144] · [+0,096 ; +0,155] |
+| Distillé − auto-distillation | +0,114 · +0,092 · +0,120 | [+0,086 ; +0,141] · [+0,064 ; +0,122] · [+0,090 ; +0,149] |
+| Auto-distillation − départ | +0,019 · +0,023 · +0,005 | [−0,006 ; +0,044] · [−0,004 ; +0,049] · [−0,021 ; +0,032] |
+
+Le critère, fixé avant la mesure, est atteint : sur chaque graine, la distillation dépasse nettement le départ et l'auto-distillation, le gain moyen (+0,124) dépasse +0,035 et la non-régression ne perd rien. À nombre d'exemples égal, c'est la qualité des solutions de l'enseignant qui fait progresser l'élève. Le départ n'écrit pas la ligne « Answer: » dans 98 % des sorties de non-régression : sa progression de 0,478 à 0,940 est surtout un gain de format, que les témoins obtiennent aussi en partie.
 
 ## Variantes
 

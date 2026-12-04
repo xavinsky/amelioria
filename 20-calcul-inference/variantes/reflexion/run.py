@@ -2,7 +2,7 @@
 
 Gemma 4 peut réfléchir avant de répondre (réflexion activée par le gabarit de conversation) : une seule réponse,
 longue. L'exemple 20 dépense le calcul autrement : plusieurs réponses courtes et un vote. Les deux sont mesurés sur les
-mêmes problèmes de mathématiques (MATH-500, réponses numériques), et le vote est pris sur autant de réponses qu'il en faut pour égaler les tokens de la réflexion.
+mêmes problèmes de mathématiques de compétition (MATH niveau 5, réponses numériques), et le vote est pris sur autant de réponses qu'il en faut pour égaler les tokens de la réflexion.
 Coût = tokens générés (la génération domine le temps). Génération par vLLM, dans son propre venv.
 """
 

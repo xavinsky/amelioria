@@ -63,7 +63,7 @@ Apprendre d'un jugement, d'une récompense, d'un enseignant ou de ses propres so
 |---|---|---|---|---|---|
 | [SIGN04](04-optimisation-preferences) | Optimisation des préférences | DPO, IPO, rDPO, SLiC, APO, NCA, BCO, SPPO, ORPO, SimPO, CPO, KTO ; variante DPO itératif | LLM (après SFT), VLM, diffusion (Diffusion-DPO) | ⚠️ ≤ 0,5B complet, ≤ 3B LoRA | 🟢 principal · 🟢 dpo-iteratif |
 | [SIGN05](05-rl-en-ligne) | RL en ligne | RLHF, RLAIF, RLVR ; GRPO, Dr.GRPO, DAPO, GSPO, CISPO, RLOO ; PPO en infra ; variante modèle de récompense | LLM, VLM, agents ; diffusion (DDPO) | ⚠️ ≤ 1,5B · ☁️ | 🟡 principal (×2) · 🟢 modele-recompense |
-| [SIGN06](06-distillation) | Distillation | Logits (KD), séquences, on-policy (GKD) ; variante classifieur encodeur | LLM (même tokenizer pour logits), encodeurs, vision, diffusion | ✅ petits couples · ☁️ 70B → 8B | 🟡 principal (×2) · 🟢 encodeur-classification |
+| [SIGN06](06-distillation) | Distillation | Logits (KD), séquences, on-policy (GKD) ; variante classifieur encodeur | LLM (même tokenizer pour logits), encodeurs, vision, diffusion | ✅ petits couples · ☁️ 70B → 8B | 🟢 principal · 🟢 encodeur-classification |
 | [SIGN07](07-donnees-synthetiques) | Données synthétiques | Rejection sampling (RFT/STaR), Self-Instruct, critique-révision (Constitutional AI) | LLM ; données pour classifieurs, VLM, diffusion | ✅ ≤ 1B | 🟢 principal |
 
 ### EDIT · Chirurgie du modèle
@@ -98,7 +98,7 @@ Améliorer le résultat autour du modèle ; fonctionne aussi avec un modèle fer
 | [EXEC17](17-optimisation-prompt) | Optimisation du prompt | Instruction, CoT, few-shot (aléatoire / par similarité), OPRO ; DSPy en infra | Tout LLM local ou API ; VLM ; diffusion (réécriture de prompts) | ✅ | 🟢 principal |
 | [EXEC18](18-rag) | RAG | BM25, dense, hybride RRF, reranker ; Qdrant + TEI + vLLM en infra | Tout LLM local ou API | ✅ | 🟢 principal |
 | [EXEC19](19-outils-agents) | Outils et agents | Function calling, boucle agentique | LLM entraînés aux outils (≥ 3B), API | ✅ | 🟢 principal |
-| [EXEC20](20-calcul-inference) | Calcul à l'inférence | Self-consistency, best-of-N (RM, vraisemblance), self-refine, pass@N | Tout LLM ; code ; diffusion (best-of-N) | ✅ | 🟢 principal · 🟢 speculatif · 🟡 reflexion (×1) |
+| [EXEC20](20-calcul-inference) | Calcul à l'inférence | Self-consistency, best-of-N (RM, vraisemblance), self-refine, pass@N | Tout LLM ; code ; diffusion (best-of-N) | ✅ | 🟢 principal · 🟢 speculatif · 🟡 reflexion (×2) |
 
 <!-- methodes:fin -->
 

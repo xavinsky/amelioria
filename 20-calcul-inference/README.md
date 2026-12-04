@@ -175,7 +175,18 @@ Réaligner l'assistant augmente nettement les tokens acceptés par passe (+1,3 �
 
 ### Réflexion contre vote, à coût égal
 
-[`variantes/reflexion`](variantes/reflexion) (non prouvée) : Gemma 4 E2B en 4 bits (vLLM, venv `.venv-vllm`) peut réfléchir avant de répondre. `config.yaml` mesure les 318 problèmes à réponse numérique de MATH-500, avec la même limite de longueur dans les trois modes ; les résultats ci-dessous portent sur les 500 problèmes GSM8K de l'exemple (`--set donnees.source=gsm8k --set evaluation.n=500 --set evaluation.mode=nombre`) : glouton sans réflexion, réflexion activée, et vote sur autant de réponses courtes qu'il en faut pour égaler les tokens de la réflexion ; 3 graines. Critère fixé avant la mesure : réflexion − glouton net ; l'écart réflexion − vote à coût égal est rapporté quel qu'en soit le sens : il dit où dépenser un budget de calcul à l'inférence.
+[`variantes/reflexion`](variantes/reflexion) (non prouvée) : Gemma 4 E2B en 4 bits (vLLM, venv `.venv-vllm`) peut réfléchir avant de répondre. Trois modes avec la même limite de longueur : glouton sans réflexion, réflexion activée, et vote sur autant de réponses courtes qu'il en faut pour égaler les tokens de la réflexion. Critère fixé avant chaque mesure : réflexion − glouton net sur chaque graine ; l'écart réflexion − vote à coût égal est rapporté quel qu'en soit le sens : il dit où dépenser un budget de calcul à l'inférence.
+
+**Problèmes de compétition** (`config.yaml`) : 641 problèmes de niveau 5 du jeu de test de MATH, à réponse numérique et sans figure, limite de 16 000 tokens, graine 42 ; l'arrêt à la première graine qui manque le critère laisse les deux autres non calculées.
+
+| Stratégie | Exactitude | Tokens générés par problème |
+|---|---|---|
+| Glouton sans réflexion | 0,749 | 2 392 |
+| Réflexion | 0,768 | 4 116 |
+
+Écarts appariés : réflexion − glouton +0,019 [−0,013 ; +0,050], non net ; vote sur 4 réponses − glouton +0,022 [−0,009 ; +0,052] ; réflexion − vote à coût égal (2 réponses) +0,048 [+0,014 ; +0,081]. Une sonde sur 60 autres problèmes du même jeu donne un glouton à 0,717, au-dessus du plafond de 0,7 fixé pour cette mesure ; 4,5 % des réponses gloutonnes sont coupées à la limite, aucune réflexion.
+
+**GSM8K** (`--set donnees.source=gsm8k --set evaluation.n=500 --set evaluation.mode=nombre --set n_echantillons=16`), 3 graines :
 
 | Stratégie (500 problèmes, 3 graines) | Exactitude | Tokens générés par problème |
 |---|---|---|
@@ -190,7 +201,7 @@ Réaligner l'assistant augmente nettement les tokens acceptés par passe (+1,3 �
 | Réflexion − vote à coût égal | +0,006 · +0,048 · +0,002 | [−0,018 ; +0,030] · [+0,022 ; +0,076] · [−0,020 ; +0,024] |
 | Vote sur 16 − glouton | +0,026 · +0,018 · +0,034 | [+0,006 ; +0,048] · [−0,004 ; +0,040] · [+0,014 ; +0,056] |
 
-Le critère n'est pas atteint : la réflexion ne dépasse nettement le glouton que sur une graine. Le glouton à 0,89 laisse peu de marge sur ces problèmes. À coût égal, le vote ne porte que sur 2 réponses, et un désaccord à 2 revient à garder la première : la comparaison entre réflexion et vote demande une tâche où la réflexion coûte au moins 3 réponses courtes.
+Sur GSM8K, la réflexion ne dépasse nettement le glouton que sur une graine. Le glouton à 0,89 laisse peu de marge sur ces problèmes. À coût égal, le vote ne porte que sur 2 réponses, et un désaccord à 2 revient à garder la première : la comparaison entre réflexion et vote demande une tâche où la réflexion coûte au moins 3 réponses courtes.
 
 ## Paramètres principaux (`config.yaml`)
 

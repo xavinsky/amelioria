@@ -219,6 +219,38 @@ def math500(n: int, graine: int = 0) -> list[dict]:
     return res[:n]
 
 
+def encadre(texte: str) -> str:
+    """Contenu du dernier \\boxed{...} d'un corrigé, accolades imbriquées comprises (vide s'il n'y en a pas)."""
+    m = list(re.finditer(r"\\boxed\s*\{", texte))
+    if not m:
+        return ""
+    debut, profondeur = m[-1].end(), 1
+    for i in range(debut, len(texte)):
+        profondeur += {"{": 1, "}": -1}.get(texte[i], 0)
+        if not profondeur:
+            return texte[debut:i]
+    return ""
+
+
+def math_niveau5(n: int, graine: int = 0, sauter: int = 0) -> list[dict]:
+    """Problèmes de niveau 5 du jeu de test de MATH (compétitions) dont la réponse est un nombre écrit en chiffres,
+    sans figure (le code `[asy]` d'une figure ne se lit pas en texte). `sauter` écarte les premiers du tirage,
+    réservés à une sonde."""
+    from datasets import concatenate_datasets, load_dataset
+
+    depot = "EleutherAI/hendrycks_math"
+    matieres = ("algebra", "counting_and_probability", "geometry", "intermediate_algebra", "number_theory", "prealgebra",
+                "precalculus")
+    jeu = concatenate_datasets([load_dataset(depot, m, split="test") for m in matieres])
+    res = []
+    for ex in jeu.shuffle(seed=graine):
+        cible = re.sub(r"\\[!,]|\{,\}|\$", "", encadre(ex["solution"])).strip()
+        cible = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", cible)   # séparateurs de milliers ; une liste de réponses reste écartée
+        if ex["level"] == "Level 5" and "[asy]" not in ex["problem"] and re.fullmatch(r"-?\d+(\.\d+)?", cible):
+            res.append({"question": ex["problem"], "reponse": ex["solution"], "cible": cible})
+    return res[sauter:sauter + n]
+
+
 def hf_qa(nom: str, split: str, n: int, champs: dict, config: str | None = None, graine: int = 0,
           fichiers: str | None = None) -> list[dict]:
     """Dataset HF quelconque, ou fichiers locaux (`nom: json`, `fichiers: chemin.jsonl`).
@@ -372,6 +404,10 @@ def charger_qa(d, split: str = "train", n: int | None = None) -> list[dict]:
         if split == "train":
             raise ValueError("math500 ne sert qu'à l'évaluation (split test)")
         return math500(n, graine)
+    if source == "math5":
+        if split == "train":
+            raise ValueError("math5 ne sert qu'à l'évaluation (split test)")
+        return math_niveau5(n, graine, d.get("sauter", 0))
     if source == "banking77":
         return banking77("train" if split == "train" else "test", n, graine)
     if source == "clinc150":

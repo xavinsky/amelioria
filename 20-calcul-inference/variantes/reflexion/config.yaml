@@ -4,23 +4,25 @@
 modele: google/gemma-4-E2B-it-qat-w4a16-ct
 vllm:
   python: .venv-vllm/bin/python
-  max_model_len: 8192
+  max_model_len: 16384
   gpu_memory_utilization: 0.90
   # texte seul, et lots limités : les activations et les graphes CUDA laissent de la place au cache KV
   options_llm: {limit_mm_per_prompt: {image: 0, audio: 0}, max_num_seqs: 32, max_num_batched_tokens: 2048}
 
-donnees: {source: math500}        # MATH-500, problèmes à réponse numérique
+# Niveau 5 du jeu de test de MATH (compétitions), réponses numériques, sans figure : 701 problèmes. Les 60 premiers du
+# tirage servent à la sonde préalable et sont écartés de la mesure.
+donnees: {source: math5, sauter: 60}
 consigne: "Solve the problem, then end with a line of the form 'Answer: <number>'."
 
 evaluation:
-  n: 318                          # tous les problèmes à réponse numérique
+  n: 641                          # tous les problèmes hors sonde
   mode: valeur
-  max_new_tokens: 7168            # même limite avec et sans réflexion : une limite plus basse coupe les réponses longues
+  max_new_tokens: 16000           # même limite avec et sans réflexion : une limite plus basse coupe les réponses longues
 
 echantillonnage: {temperature: 1.0, top_p: 0.95, top_k: 64}   # réglages recommandés par Google pour Gemma 4
-n_echantillons: 16
+n_echantillons: 4                 # le vote à coût égal demande 2 à 3 réponses ; le vote sur toutes est rapporté
 
-# Critère, fixé avant la mesure : réflexion − glouton net au-dessus de 0. L'écart réflexion − vote à tokens égaux est
+# Critère, fixé avant la mesure : réflexion − glouton net au-dessus de 0 sur chaque graine. L'écart réflexion − vote à tokens égaux est
 # rapporté avec son intervalle, quel qu'en soit le sens : c'est la réponse à la question « où dépenser le calcul ».
 critere: {}
 
