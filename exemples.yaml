@@ -444,15 +444,13 @@ exemples:
     prerequis: {gpu: requis}
 
   - chemin: 05-rl-en-ligne
-    statut: non-prouve
-    tentatives: 2
-    relance: SIGN05-o3                  # essai planifié
-    fait: "RL (DAPO) sur 800 problèmes de GSM8K : le modèle est récompensé quand sa réponse finale est juste, sans solution rédigée."
+    statut: demontre
+    tentatives: 3
+    fait: "RL (DAPO) sur 800 problèmes de GSM8K : le modèle est récompensé quand sa réponse finale est juste, sans solution rédigée. Témoin à budget de génération égal : SFT sur les réponses justes du modèle de départ. La réponse de chaque modèle est extraite de la même façon (« Answer: » ajouté, le modèle complète le nombre)."
     duree_test: "21 s"
     duree_complet: "2 h par graine"
-    resultat: "GSM8K (n = 1 319, 3 graines), notation souple : 0,411 → 0,487 ± 0,010, net sur chaque graine ; témoin SFT par rejet à budget de génération égal 0,337 ± 0,010 ; exactitude stricte 0 partout"
-    reserve: "aucune réponse, avant comme après, ne contient la ligne « Answer: N » : le critère strict n'est pas atteint, le gain souple ne distingue pas un gain de raisonnement d'un gain de présentation ; non-régression arithmétique −0,005 en moyenne, jusqu'à −0,035 sur une graine (non significatif), au-delà de la marge de 0,02"
-    piste: "SIGN05-o3 : exactitude stricte sur une réponse extraite de force, à l'identique pour le départ, le RL et le témoin, 3 graines neuves."
+    resultat: "GSM8K (n = 1 319), 3 graines, exactitude stricte sur la réponse extraite : départ 0,440 → RL 0,475 (+0,028 à +0,044, net sur chaque graine) ; témoin 0,363 (RL contre lui +0,102 à +0,124, net) ; non-régression arithmétique (n = 1 000) 0,966 → 0,970"
+    reserve: "gain modeste, borne basse à +0,002 sur une graine ; la réponse est extraite de force, aucun modèle n'écrivant de lui-même la ligne « Answer: N » avec cette consigne ; le témoin finit sous le départ : l'écart du RL à ce témoin mesure en partie sa dégradation"
     prerequis: {gpu: requis, api: true}
   - chemin: 05-rl-en-ligne/variantes/modele-recompense
     statut: demontre

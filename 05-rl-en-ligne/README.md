@@ -131,7 +131,7 @@ Le dossier de sortie prend le nom de l'algorithme : avec `SET="algo=grpo"`, il s
 
 ```bash
 python run.py --quick
-python run.py                                                           # DAPO + récompense vérifiable, Qwen2.5-0.5B, GSM8K, ~1 h
+python run.py                                                           # DAPO + récompense vérifiable, Qwen2.5-0.5B, GSM8K, ~2 h avec le témoin
 python run.py --set algo=gspo
 python run.py --set algo=rloo
 python variantes/modele-recompense/run.py                               # 1) entraîner un modèle de récompense
@@ -146,20 +146,28 @@ python run.py --set peft.activer=true --set entrainement.lr=1e-5 --set modele.no
 
 **Le besoin** : faire mieux raisonner un modèle sur des problèmes dont on sait vérifier la réponse (calcul, code testable, extraction contrôlable), sans solutions rédigées : seul le résultat attendu est connu.
 
-**Résultats** (Qwen2.5-0.5B-Instruct, notation sur le dernier nombre de la réponse, RTX 5070 Ti Laptop ; 1 319 problèmes de test de GSM8K, 200 problèmes de non-régression ; 100 pas, 1 h d'entraînement) :
+**Résultats** (Qwen2.5-0.5B-Instruct, RTX 5070 Ti Laptop ; 1 319 problèmes de test de GSM8K, 1 000 problèmes de non-régression ; 100 pas, graines 45 à 47, environ 2 h par graine). L'exactitude stricte lit la réponse extraite de force ; la notation souple lit le dernier nombre de la réponse. Moyennes des 3 graines :
 
-| | GSM8K | Non-régression (arithmétique) |
-|---|---|---|
-| Avant | 0,411 [0,385 ; 0,438] | 0,955 [0,917 ; 0,976] |
-| **Après RL (DAPO)** | **0,465** [0,438 ; 0,492] | 0,955 [0,917 ; 0,976] |
+| | GSM8K, strict | GSM8K, souple | Non-régression (arithmétique) |
+|---|---|---|---|
+| Avant | 0,440 | 0,411 | 0,966 |
+| Témoin : SFT sur ses réponses justes | 0,363 | 0,340 | 0,930 |
+| **Après RL (DAPO)** | **0,475** | **0,464** | 0,970 |
 
-Écart apparié sur les mêmes problèmes : +0,054 [+0,026 ; +0,082], p de McNemar = 0,0002. Non-régression : 0,000 [−0,030 ; +0,030]. Récompense moyenne pendant l'entraînement : 0,37 au début, 0,54 à la fin.
+| Graine | RL − départ (strict, apparié) | RL − témoin (strict, apparié) | Non-régression | Réponses tronquées |
+|---|---|---|---|---|
+| 45 | +0,033 [+0,006 ; +0,058] | +0,102 [+0,076 ; +0,130] | +0,002 | 0,053 → 0,043 |
+| 46 | +0,044 [+0,017 ; +0,071] | +0,124 [+0,096 ; +0,152] | +0,002 | 0,053 → 0,051 |
+| 47 | +0,028 [+0,002 ; +0,055] | +0,110 [+0,082 ; +0,138] | +0,008 | 0,053 → 0,033 |
+
+**Critère** (section `critere` de la config, exigé de chaque graine) : écarts stricts du RL contre le départ et contre le témoin nets au-dessus de 0, non-régression en baisse d'au plus 0,02, réponses tronquées en hausse d'au plus 0,01. Atteint sur les 3 graines.
 
 **Ce qu'on en retient.**
 
-- **Le RL avec une récompense vérifiable fait progresser le modèle** de 5 points, sans aucune solution rédigée et sans rien perdre ailleurs.
-- **Il fait mieux que les deux autres façons d'apprendre de la même tâche** mesurées dans ce dépôt, sur le même modèle et les mêmes problèmes de test : la distillation d'un modèle 6 fois plus gros ([SIGN06](../06-distillation) : 0,451) et l'entraînement sur ses propres solutions justes ([SIGN07](../07-donnees-synthetiques) : 0,387). Le RL apprend aussi de ses échecs, que le rejection sampling écarte.
-- **Il reste modeste à ce budget** : 800 problèmes vus une fois. Les papiers (DeepSeekMath, DAPO) entraînent des milliers de pas, avec vLLM pour la génération.
+- **Le RL avec une récompense vérifiable fait progresser le modèle**, sans aucune solution rédigée, sans perte sur l'arithmétique, et mieux que le témoin qui apprend des mêmes réponses justes à budget de génération égal.
+- **Le gain est modeste à ce budget** : 3 à 4 points, avec 800 problèmes vus une fois. Les papiers (DeepSeekMath, DAPO) entraînent des milliers de pas, avec vLLM pour la génération.
+- **L'écart au témoin est grand surtout parce que le témoin recule** sous le départ.
+- **La réponse est extraite de force** : avec cette consigne, aucun modèle n'écrit de lui-même la ligne « Answer: N ».
 
 ## Variantes
 

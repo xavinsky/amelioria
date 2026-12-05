@@ -139,7 +139,7 @@ Le jeu généré est sauvegardé dans `sorties/.../donnees-tour-N.jsonl`, réuti
 
 Écarts appariés : RFT + STaR − avant −0,018 [−0,045 ; +0,008], p = 0,19, non significatif ; RFT + STaR − témoin +0,113, p < 0,001.
 
-**Non démontré.** Ses propres solutions valent nettement mieux que les solutions humaines, trop laconiques, mais ne font pas progresser le modèle, qu'on en garde une ou toutes par question. Le modèle de départ est un modèle instruct déjà entraîné à ce raisonnement : 78 % des questions sont résolues en 8 tirages, et réapprendre ses propres solutions justes ne déplace pas son décodage glouton. Le RL en ligne ([SIGN05](../05-rl-en-ligne)), qui pénalise aussi les solutions fausses, le fait progresser (0,411 → 0,465). STaR et RFT partent de modèles de base amorcés en few-shot ; c'est le cadre de la configuration par défaut.
+**Non démontré.** Ses propres solutions valent nettement mieux que les solutions humaines, trop laconiques, mais ne font pas progresser le modèle, qu'on en garde une ou toutes par question. Le modèle de départ est un modèle instruct déjà entraîné à ce raisonnement : 78 % des questions sont résolues en 8 tirages, et réapprendre ses propres solutions justes ne déplace pas son décodage glouton. Le RL en ligne ([SIGN05](../05-rl-en-ligne)), qui pénalise aussi les solutions fausses, le fait progresser (exactitude stricte 0,440 → 0,475, 3 graines). STaR et RFT partent de modèles de base amorcés en few-shot ; c'est le cadre de la configuration par défaut.
 
 **Résultats depuis Qwen2.5-0.5B de base** (configuration par défaut, 3 graines/seeds, RTX 5070 Ti Laptop, 3 h 37 pour les trois, génération par vLLM : `--set generation.vllm.python=.venv-vllm/bin/python`) :
 

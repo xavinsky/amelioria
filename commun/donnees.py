@@ -323,6 +323,72 @@ def clinc150(split: str, n: int, graine: int = 0) -> list[dict]:
     return [{"question": ex["text"], "reponse": noms[ex["intent"]], "cible": noms[ex["intent"]]} for ex in ds]
 
 
+# --------------------------------------------------------------------------- tâches de classification à trois jeux
+
+
+def _paws() -> tuple[dict, list[str]]:
+    """PAWS-Wiki : les deux phrases ont-elles le même sens ? Beaucoup de mots communs dans les deux cas."""
+    from datasets import load_dataset
+
+    ds = load_dataset("google-research-datasets/paws", "labeled_final")
+    lire = lambda e: (f"Sentence 1: {e['sentence1']}\nSentence 2: {e['sentence2']}", ["no", "yes"][e["label"]])
+    return {k: [lire(e) for e in ds[s]] for k, s in (("entrainement", "train"), ("reglage", "validation"), ("test", "test"))}, ["no", "yes"]
+
+
+def _massive() -> tuple[dict, list[str]]:
+    """MASSIVE, anglais : demande à un assistant vocal -> intention parmi 60."""
+    from datasets import load_dataset
+
+    ds = load_dataset("mteb/amazon_massive_intent", "en")
+    jeux = {k: [(e["text"], intention(e["label"])) for e in ds[s]]
+            for k, s in (("entrainement", "train"), ("reglage", "validation"), ("test", "test"))}
+    return jeux, sorted({c for _, c in jeux["entrainement"]})
+
+
+def _clinc150_trois() -> tuple[dict, list[str]]:
+    jeux = {}
+    for k, s in (("entrainement", "train"), ("reglage", "validation"), ("test", "test")):
+        ds = _clinc150(s)
+        noms = [intention(n) for n in ds.features["intent"].names]
+        jeux[k] = [(e["text"], noms[e["intent"]]) for e in ds]
+    return jeux, intentions_clinc150()
+
+
+def _banking77_trois(n_reglage: int = 2000) -> tuple[dict, list[str]]:
+    """banking77 n'a pas de jeu de validation : le réglage est un tirage fixe de l'entraînement."""
+    noms = intentions_banking77()
+    lire = lambda ds: [(e["text"], noms[e["label"]]) for e in ds]
+    train = lire(_banking77("train").shuffle(seed=2024))
+    return {"entrainement": train[n_reglage:], "reglage": train[:n_reglage], "test": lire(_banking77("test"))}, noms
+
+
+_TROIS_JEUX = {"paws": _paws, "massive": _massive, "clinc150": _clinc150_trois, "banking77": _banking77_trois}
+
+
+@functools.cache
+def trois_jeux(source: str) -> tuple[dict, list[str]]:
+    """({"entrainement", "reglage", "test"} au format commun, liste des réponses possibles).
+
+    Aucun texte (casse et espaces mis à part) n'est partagé entre deux jeux, ni répété dans le réglage ou le test :
+    le test passe d'abord, puis le réglage, et l'entraînement perd ce que les deux autres contiennent.
+    """
+    jeux, etiq = _TROIS_JEUX[source]()
+    cle = lambda t: " ".join(t.lower().split())
+    vus: set[str] = set()
+    res = {}
+    for nom in ("test", "reglage"):
+        res[nom] = []
+        for texte, cible in jeux[nom]:
+            if cle(texte) not in vus:
+                vus.add(cle(texte))
+                res[nom].append({"question": texte, "reponse": cible, "cible": cible})
+    res["entrainement"] = [{"question": t, "reponse": c, "cible": c} for t, c in jeux["entrainement"] if cle(t) not in vus]
+    return res, etiq
+
+
+# --------------------------------------------------------------------------- entités nommées
+
+
 def entites_bio(mots: list[str], etiquettes: list[str]) -> list[tuple[str, str]]:
     """Entités (type, texte) d'une phrase étiquetée en BIO (B-PER, I-PER, O...)."""
     res, courant, type_ = [], [], None
