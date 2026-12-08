@@ -16,7 +16,8 @@ make site                 # depuis la racine du dépôt : build, puis ouvrir sit
 | `content/lexique.md` | Un terme par titre `## Terme`, avec un lien vers la section qui le détaille |
 | `build/build.py`, `build/schema.py` | Compilation, schémas d'intégration en SVG, contrôle des liens internes |
 | `build/catalogue.py` | Données du dépôt : repères et exemples de chaque méthode, statuts, arbre de décision |
-| `www/` | `index.html`, `engine.js`, `style.css` |
+| `build/gabarit.html` | Gabarit de toutes les pages HTML |
+| `www/` | `engine.js`, `style.css` ; `index.html`, les pages `<id>.html` et `sitemap.xml` sont produits par le build |
 | `build/icones/` | Pictogrammes des données à fournir, de [Lucide](https://lucide.dev/), licence ISC (`LICENSE`), insérés en SVG inline par le build |
 | `www/icons/` | Icônes d'accès au modèle `poids.png` et `modele-ferme.png` (Flaticon), et icônes de coût `calcul.png` (processeur, recoloré en vert `#23A055`) et `duree.png` (horloge, recolorée en bleu `#2F6FDB`), de [Flaticon](https://www.flaticon.com/) : licence gratuite avec attribution : titre, auteur et lien de chaque icône dans la page Refs (`content/refs/ressources/`) |
 
