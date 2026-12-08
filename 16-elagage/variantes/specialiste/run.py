@@ -1,153 +1,180 @@
-"""Élagage d'un petit modèle spécialisé : un modèle qui ne sert qu'à une tâche peut perdre une grande part de ses poids.
+"""Élagage de couches d'un modèle spécialisé : un modèle qui ne sert qu'à une tâche peut perdre une partie de ses couches.
 
-Le spécialiste (base fine-tunée sur le routage de messages bancaires) est élagué par plusieurs méthodes, puis cicatrisé
-par distillation depuis lui-même, sur des messages de la tâche. Récupérer un modèle généraliste élagué demande des
-milliards de tokens à petite taille ; récupérer une seule tâche en demande bien moins (Sanh et al. 2020, Xia et al. 2022).
-Chaque modèle est mesuré sur les mêmes 1 000 messages de test : exactitude, paramètres, durée de l'évaluation,
-perplexité générale (ce que le modèle élagué perd hors de sa tâche).
-Étapes : spécialiste (entraînement) -> pour chaque méthode : élaguer -> mesurer -> cicatriser -> mesurer -> critère.
+Le spécialiste (base fine-tunée sur le classement d'intentions CLINC150) perd des couches par paliers, réparées à chaque
+palier puis plus longuement à la fin, par imitation de ses propres réponses sur les données de sa spécialisation. Le témoin
+perd autant de couches tirées au hasard et reçoit la même réparation. Chaque modèle est mesuré sur le même test : réussite
+en génération contrainte aux intentions possibles (mesure du critère) et en génération libre, durée de génération, mémoire,
+perplexité hors tâche ; le spécialiste quantifié sert de comparaison.
+Étapes : spécialiste -> couches choisies par la méthode, puis au hasard -> mesures sur le test -> durées -> critère.
 """
 
-import copy
 import pathlib
 import random
+import shutil
 import sys
 
 sys.path.insert(0, str(next(p for p in pathlib.Path(__file__).resolve().parents if (p / "commun").is_dir())))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
 import torch  # noqa: E402
-from transformers import AutoModelForCausalLM, DataCollatorForLanguageModeling, TrainingArguments  # noqa: E402
 
-import cicatrisation  # noqa: E402
-import elagage  # noqa: E402
+import classification  # noqa: E402
+import progressif  # noqa: E402
 from commun import config, donnees, entrainement, evaluation, modeles, preuve, rapport, reprise  # noqa: E402
 
 
-def mesurer(cfg, tok, model, test, textes) -> dict:
-    """Mesures sur une copie en bf16 : le modèle mesuré ne change pas (il peut encore être entraîné en float32)."""
-    m = copy.deepcopy(model).to(modeles.appareil(), dtype=modeles.dtype_calcul()).eval()
-    modeles.sans_autocast(m)
-    m.gradient_checkpointing_disable()   # après une cicatrisation : la génération doit garder son cache, comme le spécialiste
-    m.config.use_cache = True
-    ev = cfg.evaluation
-    res = {"parametres_M": round(sum(p.numel() for p in m.parameters()) / 1e6, 1),
-           "sparsite_lineaires": elagage.sparsite_reelle(m),
-           "tache": evaluation.exactitude(m, tok, test, ev.mode, ev.max_new_tokens, evaluation.systeme(cfg), ev.batch,
-                                          etiquettes=donnees.etiquettes(cfg.donnees)),
-           "perplexite_generale": evaluation.perplexite(m, tok, textes, 256)}
-    del m
-    torch.cuda.empty_cache()
-    return res
+def liberer():
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+        torch.cuda.reset_peak_memory_stats()
 
 
-def entrainer_specialiste(cfg, tok) -> str:
+def charger(chemin, quantification=None):
+    liberer()
+    model, _ = modeles.charger_llm(str(chemin), "auto", quantification=quantification)
+    return model.eval()
+
+
+def specialiser(cfg, tok, exemples, systeme) -> str:
     """Fine-tune complet de la base sur la tâche ; relit le modèle déjà entraîné avec la même configuration."""
+    from trl import SFTTrainer
+
     dossier = pathlib.Path(cfg.sortie) / "specialiste"
     marque = dossier / "empreinte"
     if marque.exists() and marque.read_text().strip() == reprise.EMPREINTE:
         print("[reprise] spécialiste relu")
         return str(dossier)
-    d = config.Cfg.envelopper({**cfg.donnees.en_dict(), "graine": cfg.graine})   # sous-ensemble propre à la graine
-    train = donnees.charger_qa(d, "train")
-    model, _ = modeles.charger_llm(cfg.base.nom, "float32")
-    e = cfg.specialiste.entrainement
-    trainer = entrainement.sft(model, tok, entrainement.exemples_sft(tok, train, evaluation.systeme(cfg)), e,
-                               str(dossier / "trainer"), max_length=e.max_length)
+    s, perte = cfg.specialiste, SFTTrainer.compute_loss
+    if s.perte_sur_la_reponse:
+        SFTTrainer.compute_loss = classification.perte_sur_la_reponse
+    if s.plongements_8_bits:
+        progressif.plongements_8_bits()
+    trainer = entrainement.sft(charger(cfg.base.nom), tok, entrainement.exemples_sft(tok, exemples, systeme), s.entrainement,
+                               f"{cfg.sortie}/trainer-specialiste", max_length=s.entrainement.max_length)
+    SFTTrainer.compute_loss = perte
     modeles.sauvegarder(trainer.model, tok, dossier)
-    print(f"[specialiste] {len(train)} exemples, {trainer.mesures}")
-    del trainer, model
-    torch.cuda.empty_cache()
+    print(f"[specialiste] {len(exemples)} exemples, {trainer.mesures}")
     if reprise.EMPREINTE:
         marque.write_text(reprise.EMPREINTE)
     return str(dossier)
 
 
-def textes_tache(cfg, tok, n: int, graine: int) -> list[str]:
-    """Conversations complètes de la tâche (consigne, message, intention attendue), au format du prompt d'évaluation."""
-    d = config.Cfg.envelopper({**cfg.donnees.en_dict(), "graine": graine})
-    return [modeles.prompt_texte(tok, ex["question"], evaluation.systeme(cfg)) + ex["reponse"] + tok.eos_token
-            for ex in donnees.charger_qa(d, "train", n)]
+def couper(cfg, tok, strategie, chemin, lots, refs, cibles, textes, evaluer) -> dict:
+    """Retire les couches par paliers selon `strategie`, répare, et sauvegarde le modèle final."""
+    r, sortie = cfg.reparation, pathlib.Path(cfg.sortie)
+    dossier = sortie / f"coupe-{strategie}"
+    model, paliers = progressif.courbe(
+        charger(chemin), tok, cfg.elagage.paliers, strategie, lots, refs,
+        lambda m, i: progressif.reparer_imitation(m, tok, cibles[: r.courte.exemples], r.courte, str(dossier / f"reparation-{i}")),
+        evaluer, dossier, textes=textes, graine=cfg.graine)
+    model = progressif.reparer_imitation(model, tok, cibles, r.longue, str(dossier / "reparation-longue"))
+    modeles.sauvegarder(model, tok, sortie / f"modele-{strategie}")
+    return {"couches_retirees": paliers[-1]["retirees"], "paliers": paliers}
 
 
-def elaguer(model, tok, m, calibration) -> list:
-    """Élague `model` en place selon la méthode `m` ; renvoie les rappels qui gardent les zéros pendant la cicatrisation."""
-    if m.methode in ("wanda", "2:4"):
-        normes = elagage.normes_entrees(model, tok, calibration, longueur=1024)
-        masques = elagage.elaguer_non_structure(model, "wanda", m.get("sparsite", 0.5), normes, "2:4" if m.methode == "2:4" else None)
-        return [elagage.GarderMasques(model, masques)]
-    if m.methode == "couches":
-        scores = elagage.importance_couches(model, tok, calibration, longueur=1024)
-        a_retirer = scores.argsort()[: m.n_couches].tolist()
-        print(f"[elagage] {m.nom} : blocs retirés {sorted(a_retirer)}")
-        elagage.supprimer_couches(model, a_retirer)
-        return []
-    if m.methode == "largeur":
-        elagage.reduire_largeur(model, elagage.importance_neurones(model, tok, calibration, longueur=1024), m.ratio_largeur)
-        return []
-    raise ValueError(m.methode)
-
-
-def methode(cfg, tok, m, chemin_specialiste, test, textes_ppl, calibration, textes_cic) -> dict:
-    model = AutoModelForCausalLM.from_pretrained(chemin_specialiste, dtype=torch.float32).to(modeles.appareil())
-    with torch.no_grad():
-        rappels = elaguer(model, tok, m, calibration)
-    res = {"elague": mesurer(cfg, tok, model, test, textes_ppl)}
-    enseignant = AutoModelForCausalLM.from_pretrained(chemin_specialiste, dtype=modeles.dtype_calcul()).to(modeles.appareil())
-    enseignant.eval().requires_grad_(False)
-    c = cfg.cicatrisation
-    trainer = cicatrisation.TrainerDistillation(
-        model=model, args=TrainingArguments(**entrainement.arguments(c.entrainement, f"{cfg.sortie}/cicatrisation-{m.nom}")),
-        train_dataset=entrainement.blocs_texte(tok, textes_cic, c.longueur_bloc),
-        data_collator=DataCollatorForLanguageModeling(tok, mlm=False), enseignant=enseignant, tranche=c.get("tranche"),
-        callbacks=rappels)
-    with entrainement.mesurer() as cout:
-        reprise.entrainer(trainer)
-    model = entrainement.liberer(trainer).model
-    del trainer, enseignant
-    torch.cuda.empty_cache()
-    res["cicatrise"] = mesurer(cfg, tok, model, test, textes_ppl)
-    res["cout_cicatrisation"] = cout
+def mesurer(cfg, tok, chemin, test, systeme, etiquettes, textes_ppl, quantification=None) -> dict:
+    """Mesures d'un modèle, seul sur la carte."""
+    model = charger(chemin, quantification)
+    batch = cfg.evaluation.batch
+    res = {"tache": classification.exactitude_contrainte(model, tok, test, systeme, etiquettes, batch),
+           "libre": evaluation.exactitude(model, tok, test, "etiquette", 24, systeme, batch, etiquettes=etiquettes),
+           "perplexite_generale": evaluation.perplexite(model, tok, textes_ppl, 256)}
+    if quantification is None:
+        res["parametres_M"] = round(sum(p.numel() for p in model.parameters()) / 1e6, 1)
+    if torch.cuda.is_available():
+        res["memoire_gpu_gio"] = round(torch.cuda.max_memory_allocated() / 2**30, 2)
+    print(f"[mesure] {pathlib.Path(str(chemin)).name}{' ' + quantification if quantification else ''} : "
+          f"contrainte {res['tache']['exactitude']:.4f}, libre {res['libre']['exactitude']:.4f}")
     del model
-    torch.cuda.empty_cache()
+    liberer()
+    return res
+
+
+def chronometrer(cfg, tok, chemins, prompts) -> dict:
+    """Durées de génération face au spécialiste, en alternance : modèle élagué, puis spécialiste quantifié."""
+    d, ref = cfg.evaluation.duree, charger(chemins["specialiste"])
+    autres = {"elague": lambda: charger(chemins["elague"])}
+    if torch.cuda.is_available():
+        autres["quantifie"] = lambda: charger(chemins["specialiste"], cfg.evaluation.quantification)
+    res = {}
+    for nom, lire in autres.items():
+        res[nom] = progressif.durees({"specialiste": ref, nom: lire()}, tok, prompts[: d.prompts], d.nouveaux_tokens,
+                                     batch=cfg.evaluation.batch, repetitions=d.repetitions)[nom]
+        print(f"[durees] {nom} : {res[nom]['gain_median']:.1%} de durée en moins")
     return res
 
 
 def critere(cfg, res) -> dict:
-    """Le critère fixé dans la config, appliqué à la méthode désignée."""
+    """Le critère fixé dans la config, sur le test."""
     c = cfg.critere
-    spe, cic = res["specialiste"], res[c.methode]["cicatrise"]
-    ecart = preuve.difference_appariee(spe["tache"]["succes"], cic["tache"]["succes"])
-    gain_duree = round(1 - cic["tache"]["secondes"] / spe["tache"]["secondes"], 4)
-    gain_parametres = round(1 - cic["parametres_M"] / spe["parametres_M"], 4)
-    atteint = int(ecart["ic95"][0] >= -c.marge and max(gain_duree, gain_parametres) >= c.gain_min)
-    print(f"[critère] {c.methode} : élagué cicatrisé − spécialiste {ecart['difference']:+.3f} (borne basse {ecart['ic95'][0]:+.3f}, "
-          f"seuil {-c.marge:+.3f}) ; gain en durée {gain_duree:.0%}, en paramètres {gain_parametres:.0%} (seuil {c.gain_min:.0%}) "
-          f"-> {'atteint' if atteint else 'non atteint'}")
-    return {"methode": c.methode, "cicatrise_moins_specialiste": ecart, "gain_duree": gain_duree,
-            "gain_parametres": gain_parametres, "atteint": atteint}
+    spe, ela, tem = (res[k]["tache"] for k in ("specialiste", "elague", "temoin"))
+    origine = res["origine"]["tache"]["exactitude"]
+    perte = preuve.difference_appariee(spe["succes"], ela["succes"])
+    contre_temoin = preuve.difference_appariee(tem["succes"], ela["succes"])
+    gain = res["durees"]["elague"]["gain_median"]
+    tenus = {"premisses": c.origine[0] <= origine <= c.origine[1] and spe["exactitude"] >= c.specialiste_min,
+             "qualite": perte["ic95"][0] >= -c.marge, "duree": gain >= c.gain_min, "temoin": contre_temoin["ic95"][0] > 0}
+    atteint = int(all(tenus.values()))
+    print(f"[critère] origine {origine:.3f}, spécialiste {spe['exactitude']:.3f} ; élagué − spécialiste "
+          f"{perte['difference']:+.4f} (borne basse {perte['ic95'][0]:+.4f}, seuil {-c.marge:+.3f}) ; durée {gain:.1%} en moins "
+          f"(seuil {c.gain_min:.0%}) ; élagué − témoin {contre_temoin['difference']:+.4f} (borne basse "
+          f"{contre_temoin['ic95'][0]:+.4f}) -> {'atteint' if atteint else 'non atteint'} "
+          f"({', '.join(f'{k} : {int(v)}' for k, v in tenus.items())})")
+    return {"elague_moins_specialiste": perte, "elague_moins_temoin": contre_temoin, "gain_duree": gain,
+            **{k: int(v) for k, v in tenus.items()}, "atteint": atteint}
 
 
 def main():
     cfg = config.charger(__file__)
+    sortie = pathlib.Path(cfg.sortie)
     tok = modeles.charger_tokenizer(cfg.base.nom)
-    test = donnees.charger_qa(cfg.donnees, "test", cfg.evaluation.n)
-    textes_ppl = donnees.textes_generaux(cfg.evaluation.n_textes_generaux, graine=123, split="test")
-    calibration = textes_tache(cfg, tok, cfg.calibration.n, graine=7)
-    textes_cic = textes_tache(cfg, tok, cfg.cicatrisation.n_messages, graine=cfg.graine + 1000)
-    random.Random(cfg.graine).shuffle(textes_cic)
+    jeux, etiquettes = donnees.trois_jeux(cfg.donnees.source)
+    systeme = cfg.systeme.replace("{intentions}", ", ".join(etiquettes))
+    tirage = lambda ex, n: random.Random(cfg.graine).sample(ex, min(n or len(ex), len(ex)))
+    train = tirage(jeux["entrainement"], cfg.donnees.get("n_entrainement"))
+    test = tirage(jeux["test"], cfg.evaluation.get("n_test"))
+    reglage = tirage(jeux["reglage"], cfg.evaluation.n_reglage)
+    paires = [(modeles.prompt_texte(tok, ex["question"], systeme), ex["reponse"]) for ex in train]
+    n_cal = cfg.elagage.calibration
 
-    chemin = entrainer_specialiste(cfg, tok)
-    res = {"specialiste": reprise.etape("mesure-specialiste", lambda: mesurer(
-        cfg, tok, AutoModelForCausalLM.from_pretrained(chemin, dtype=torch.float32), test, textes_ppl))}
-    for m in cfg.methodes:
-        res[m.nom] = reprise.etape(f"methode-{m.nom}", lambda m=m: methode(cfg, tok, m, chemin, test, textes_ppl, calibration, textes_cic))
-    for m in cfg.methodes:   # comparaisons appariées au spécialiste, sur les mêmes messages
-        for etat in ("elague", "cicatrise"):
-            res[m.nom][f"{etat}_moins_specialiste"] = preuve.difference_appariee(res["specialiste"]["tache"]["succes"],
-                                                                               res[m.nom][etat]["tache"]["succes"])
-    verdict = critere(cfg, res) if cfg.get("critere") and cfg.critere.methode in res else None
-    rapport.enregistrer(cfg, **res, **({"critere": verdict} if verdict else {}))
+    chemin = specialiser(cfg, tok, train, systeme)
+    modele = charger(chemin)
+    lots = progressif.lots_reponses(tok, paires[:n_cal], batch=8)
+    refs = progressif.references(modele, lots)
+    cibles = progressif.cibles_enseignant(modele, progressif.lots_reponses(tok, paires[n_cal:], batch=8))
+    del modele
+    textes = [p + r for p, r in paires[:n_cal]]
+
+    def evaluer(m):   # courbe sur le jeu de réglage : le test n'est lu que pour les modèles finaux
+        return {"exactitude": classification.exactitude_contrainte(m, tok, reglage, systeme, etiquettes,
+                                                                   cfg.evaluation.batch)["exactitude"]}
+
+    coupes = {}
+    for nom, strategie in (("elague", cfg.elagage.methode), ("temoin", cfg.elagage.temoin)):
+        coupes[nom] = reprise.etape(f"coupe-{nom}", lambda s=strategie: couper(cfg, tok, s, chemin, lots, refs, cibles, textes,
+                                                                              evaluer))
+        for poids in (sortie / f"coupe-{strategie}").glob("palier-*/*.safetensors"):
+            poids.unlink()
+
+    chemins = {"specialiste": chemin, "origine": cfg.base.nom, "elague": sortie / f"modele-{cfg.elagage.methode}",
+               "temoin": sortie / f"modele-{cfg.elagage.temoin}"}
+    textes_ppl = donnees.textes_generaux(cfg.evaluation.n_textes_generaux, graine=123, split="test")
+    mesure = lambda c, q=None: mesurer(cfg, tok, c, test, systeme, etiquettes, textes_ppl, q)
+    res = {nom: reprise.etape(f"mesure-{nom}", lambda c=c: mesure(c)) for nom, c in chemins.items()}
+    if torch.cuda.is_available():
+        res["quantifie"] = reprise.etape("mesure-quantifie", lambda: mesure(chemin, cfg.evaluation.quantification))
+    for nom, coupe in coupes.items():
+        res[nom].update(coupe)
+    prompts = [modeles.prompt_texte(tok, ex["question"], systeme) for ex in test]
+    res["durees"] = reprise.etape("durees", lambda: chronometrer(cfg, tok, chemins, prompts))
+    verdict = critere(cfg, res)
+
+    rapport.enregistrer(cfg, **res, critere=verdict)
+    inutiles = [sortie / f"coupe-{s}" for s in (cfg.elagage.methode, cfg.elagage.temoin)] + [sortie / "trainer-specialiste"]
+    if not cfg.get("sauvegarder"):
+        inutiles += [pathlib.Path(c) for nom, c in chemins.items() if nom != "origine"]
+    for dossier in inutiles:
+        shutil.rmtree(dossier, ignore_errors=True)
 
 
 if __name__ == "__main__":

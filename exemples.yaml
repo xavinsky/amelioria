@@ -289,7 +289,7 @@ methodes:
     infra: {fait: "Élagage Minitron de Llama-3.1-8B avec distillation.", materiel: "8×H100", duree_estimee: "~3 jours"}
     regroupe: "Magnitude, Wanda, 2:4, suppression de couches, réduction de largeur + cicatrisation"
     modeles: "LLM ; encodeurs ; CNN/ViT ; diffusion"
-    local: "⚠️ ≤ 0,5B avec cicatrisation · ☁️"
+    local: "✅ spécialiste 1,5B · ⚠️ généraliste ☁️"
     calcul: 3
     duree: 2
     acces: ouvert
@@ -601,7 +601,7 @@ exemples:
     duree_test: "21 s"
     duree_complet: "20 min"
     resultat: "tâche 0,88 → 0,34 → 0,66 (Wanda 50 %) ; 2:4 : 0,38 ; structuré : largeur 0,14, couches 0,09"
-    reserve: "AVERTISSEMENT : trois démonstrations de l'élagage d'un petit modèle ont échoué (généraliste cicatrisé, tailles de 0,5B à 7B sans cicatrisation, spécialiste d'une tâche) ; à 0,5B, la compétence ne revient pas assez après cicatrisation"
+    reserve: "AVERTISSEMENT : l'élagage d'un petit modèle généraliste n'est pas démontré (cicatrisation à 0,5B, tailles de 0,5B à 7B sans cicatrisation) ; à 0,5B, la compétence ne revient pas assez après cicatrisation ; la variante spécialiste, limitée à une tâche, est démontrée"
     prerequis: {gpu: requis}
   - chemin: 16-elagage/variantes/grand-modele
     statut: a-reexaminer
@@ -613,11 +613,13 @@ exemples:
     piste: "Un 7B ou plus avec un budget de cicatrisation de plusieurs milliards de tokens, sur grosse infra."
     prerequis: {gpu: requis}
   - chemin: 16-elagage/variantes/specialiste
-    statut: a-reexaminer
-    tentatives: 1
-    resultat: "intentions bancaires (n = 1 000, 1 graine) : spécialiste 0,790 ; largeur 50 % : 0,349 élagué, 0,708 cicatrisé (−0,082 [−0,105 ; −0,059]), 32 % de paramètres en moins ; 8 blocs retirés : 0,017, puis 0,587"
-    reserve: "AVERTISSEMENT : critère non atteint (borne basse à −0,105 pour une marge de −0,02) ; une graine, le critère exigeant un succès sur chacune ; Wanda et 2:4 non mesurés après cicatrisation ; perplexité hors tâche de 22,5 à 164"
-    fait: "Élague un spécialiste du routage de messages bancaires (Qwen2.5-0.5B-Instruct fine-tuné sur banking77) par réduction de largeur, retrait de couches, Wanda et 2:4, puis le cicatrise par distillation depuis lui-même sur des messages de la tâche, 3 graines."
+    statut: demontre
+    tentatives: 2
+    fait: "Retire 8 des 28 couches d'un spécialiste (Qwen2.5-1.5B-Instruct fine-tuné sur les 150 intentions de CLINC150), choisies par leur influence, puis le répare en lui faisant imiter ses propres réponses sur les données de sa spécialisation ; témoin : 8 couches au hasard, même réparation ; 3 graines."
+    duree_test: "1 min"
+    duree_complet: "5 h 30"
+    resultat: "intentions (test, 4 500 questions, 3 graines) : origine 0,517 ; spécialiste 0,955 à 0,959 ; 8 couches retirées 0,953 à 0,959 (écart −0,6 à +0,3 point, borne basse à 95 % au pire −1,1) ; génération 28 % plus courte, mémoire 3,7 Go au lieu de 4,5 ; couches au hasard 0,04, 0,92 et 0,94, sous la méthode à chaque graine"
+    reserve: "un spécialiste seulement : sa perplexité sur du texte général passe de 15 à environ 170 ; la réparation coûte à peu près autant d'exemples que la spécialisation ; à deux graines sur trois, le hasard ne perd que 2 à 3 points ; mesure de durée en transformers sur une seule carte ; ce spécialiste ne supporte pas la quantification 4 bits (0,54 à 0,56)"
     prerequis: {gpu: requis}
 
   - chemin: 17-optimisation-prompt

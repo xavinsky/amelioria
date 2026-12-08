@@ -179,13 +179,17 @@ class TrainerReponses(Trainer):
         return (perte, sortie) if return_outputs else perte
 
 
+def plongements_8_bits() -> None:
+    """Garde en 8 bits l'état de l'optimiseur des plongements : transformers le met en 32 bits, 1,3 Go de plus à 1,5B."""
+    import bitsandbytes as bnb
+
+    bnb.optim.GlobalOptimManager.get_instance().register_module_override = lambda *args, **kw: None
+
+
 def reparer_imitation(model, tok, cibles: list[dict], c, sortie: str):
     """Réparation par imitation du spécialiste complet. `c` : section `cicatrisation` (entrainement ; plongements_8_bits)."""
     if c.get("plongements_8_bits"):
-        # transformers met l'état de l'optimiseur des plongements en 32 bits : 1,3 Go de plus à 1,5B
-        import bitsandbytes as bnb
-
-        bnb.optim.GlobalOptimManager.get_instance().register_module_override = lambda *args, **kw: None
+        plongements_8_bits()
     model.train()
     model.config.use_cache = False
     trainer = TrainerReponses(

@@ -134,7 +134,7 @@ python run.py --set methode=largeur --set ratio_largeur=0.3 --set cicatrisation.
 
 ## Ce que fait l'exemple
 
-> 🔴 **Avertissement : méthode à réexaminer.** Trois façons de prouver l'intérêt de l'élagage d'un petit modèle ont échoué (généraliste cicatrisé, tailles de 0,5B à 7B sans cicatrisation, spécialiste d'une tâche).
+> 🔴 **Avertissement : élagage d'un généraliste à réexaminer.** L'intérêt de l'élagage d'un petit modèle généraliste n'est pas démontré (cicatrisation à 0,5B, tailles de 0,5B à 7B sans cicatrisation). Il l'est pour un modèle limité à une tâche : [variante spécialiste](variantes/specialiste), décrite plus bas.
 
 **Le besoin** : réduire le coût d'un modèle en retirant la moitié de ses poids, sans perdre la tâche qu'il sait faire.
 
@@ -198,17 +198,39 @@ La variante grand-modèle, lancée à 0,5B, 1,5B, 3B et 7B avec le même protoco
 
 `--set cicatrisation.mode=distillation_lora` (module `cicatrisation.py`) : avant l'élagage, le modèle d'origine passe une fois sur les blocs de texte et on garde ses `top_k` (32) tokens les plus probables par position, avec leurs log-probabilités. L'enseignant n'est plus en mémoire pendant l'entraînement. L'élève élagué reste creux et gelé ; seul un adaptateur LoRA (rang 16) apprend, par KL restreinte aux tokens de l'enseignant et renormalisée sur eux. L'adaptateur n'est pas fusionné : la fusion rendrait les poids denses. Le protocole est identique à 0,5B, 1,5B et 3B (`--set modele.nom=... --set modele.dtype=bfloat16`), pour Wanda et le motif 2:4.
 
-### Variante spécialiste : élaguer un petit modèle qui ne sert qu'à une tâche
+### Variante spécialiste : retirer des couches à un modèle qui ne sert qu'à une tâche
 
-[`variantes/specialiste`](variantes/specialiste) (🔴 à réexaminer : critère non atteint) part d'un spécialiste : Qwen2.5-0.5B-Instruct fine-tuné sur le routage de messages bancaires (banking77, 3 000 exemples). Récupérer un généraliste élagué demande des milliards de tokens ; récupérer une seule tâche en demande bien moins (Sanh et al. 2020, Xia et al. 2022). L'importance des poids est mesurée sur des messages de la tâche ; quatre élagages aux taux fixés d'avance : largeur MLP 50 %, 8 blocs sur 24, Wanda 50 %, 2:4 ; cicatrisation par distillation depuis le spécialiste, 200 pas sur 6 000 messages. Mesures sur 1 000 messages de test, en bf16 : exactitude, paramètres, durée de l'évaluation, perplexité générale (ce que le modèle perd hors de sa tâche) ; témoin : l'élagué avant cicatrisation ; 3 graines. Critère fixé avant la mesure, sur la largeur à 50 % : borne basse de l'intervalle à 95 % de (élagué cicatrisé − spécialiste) ≥ −0,02, et au moins 20 % de gain en durée ou en paramètres.
+**Le besoin** : un assistant qui range chaque demande parmi 150 intentions n'a besoin que de cette tâche ; le rendre plus rapide sans qu'il se trompe davantage.
 
-| Graine 42, n = 1 000 | Exactitude, élagué | Exactitude, cicatrisé | Cicatrisé − spécialiste | Paramètres (M) | Évaluation (s) | Perplexité hors tâche |
-|---|---|---|---|---|---|---|
-| Spécialiste, non élagué | | 0,790 | | 494,0 | 16,0 | 22,5 |
-| Largeur MLP 50 % (méthode du critère) | 0,349 | 0,708 | −0,082 [−0,105 ; −0,059] | 337,1 | 11,6 | 164 |
-| 8 blocs sur 24 retirés | 0,017 | 0,587 | −0,203 [−0,230 ; −0,175] | 374,7 | 10,7 | 161 |
+[`variantes/specialiste`](variantes/specialiste) (✅ démontré) :
 
-Le critère n'est pas atteint : les gains de taille et de durée sont là, la qualité ne revient pas à 2 points du spécialiste. Wanda et 2:4 gardent le modèle à sa taille d'origine pendant la cicatrisation : la distillation est calculée par tranches de 128 positions (`cicatrisation.tranche`), avec une mémoire GPU maximale de 8,3 Gio pour Wanda et 8,8 Gio pour 2:4. Leur exactitude après 200 pas n'est pas mesurée.
+1. **Spécialiste** : Qwen2.5-1.5B-Instruct fine-tuné sur les intentions de CLINC150 (14 995 exemples, 2 passes).
+2. **Retrait progressif** : 8 de ses 28 couches, deux par deux, en prenant celles qui transforment le moins leur représentation (influence, ShortGPT).
+3. **Réparation par imitation** après chaque palier puis plus longuement à la fin : le modèle élagué apprend à redonner les réponses du spécialiste complet, sur les seules données de la spécialisation et sans dépasser le nombre d'exemples qu'elle a présentés.
+4. **Témoin** : 8 couches tirées au hasard, même réparation.
+
+Critère fixé avant la mesure, à tenir sur chacune des 3 graines : origine entre 40 et 60 % et spécialiste à 90 % au moins ; borne basse à 95 % de (élagué − spécialiste) à 2 points au plus ; génération au moins 20 % plus courte ; élagué au-dessus du témoin. Le test (4 500 questions) n'est lu que pour les modèles finaux ; les choix sont faits sur un jeu de réglage distinct. La réponse est limitée aux intentions possibles.
+
+| Test, 4 500 questions | Graine 42 | Graine 43 | Graine 44 |
+|---|---|---|---|
+| Qwen2.5-1.5B-Instruct d'origine | 0,517 | 0,518 | 0,516 |
+| Spécialiste complet | 0,955 | 0,959 | 0,958 |
+| **8 couches retirées** | **0,959** | **0,953** | **0,958** |
+| Élagué − spécialiste, points [IC 95 %] | +0,3 [−0,2 ; +0,8] | −0,6 [−1,1 ; −0,0] | −0,1 [−0,6 ; +0,4] |
+| 8 couches au hasard | 0,037 | 0,925 | 0,940 |
+| Élagué − hasard, points [IC 95 %] | +92,1 [+91,3 ; +92,9] | +2,9 [+2,2 ; +3,6] | +1,8 [+1,2 ; +2,4] |
+| Durée de génération en moins | 28,1 % | 28,0 % | 28,0 % |
+
+- **28 % de temps en moins sans perte au-delà du point**, avec 1 169 millions de paramètres au lieu de 1 544 et 3,7 Go de mémoire GPU au lieu de 4,5.
+- **Les mêmes couches à chaque graine** : 14 à 18 et 23 à 25.
+- **Le hasard fait souvent presque aussi bien** : la réparation fait l'essentiel du travail. Le choix par influence gagne 2 à 3 points, et évite l'accident de la graine 42, où le tirage retire la première couche et le modèle ne revient pas.
+- **Le modèle élagué n'est plus un généraliste** : sa perplexité sur du texte général passe de 15 à environ 170.
+- **Quantifier à la place ne marche pas sur ce spécialiste.** En 4 bits (NF4), il tombe à 0,54 à 0,56 sur le test, sans gain de durée. Sur le jeu de réglage, il garde sa réussite en 8 bits (0,968 contre 0,972) et la perd en 4 bits (0,53 à 0,54). La spécialisation déplace très peu les poids (0,26 % de leur norme en moyenne dans les couches linéaires) : l'explication probable, non mesurée, est que l'arrondi à 4 bits est plus grand que ce déplacement.
+
+```bash
+make test EX=16 VAR=specialiste
+make graines EX=16 VAR=specialiste      # environ 5 h 30 par graine sur 12 Go
+```
 
 ### Pourquoi l'élagage d'un petit modèle dépasse un poste de 12 Go
 

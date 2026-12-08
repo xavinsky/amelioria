@@ -1,77 +1,77 @@
-# Élagage d'un petit modèle spécialisé — poste local (GPU 12 Go)
-# Le spécialiste (Qwen2.5-0.5B-Instruct fine-tuné sur le routage banking77) est élagué, puis cicatrisé par
-# distillation depuis lui-même, sur des messages de la tâche : le modèle élagué ne doit garder que cette compétence.
+# Élagage de couches d'un modèle spécialisé : poste local (GPU 12 Go)
+# Le spécialiste (Qwen2.5-1.5B-Instruct fine-tuné sur les 150 intentions de CLINC150) perd 8 de ses 28 couches, puis il est
+# réparé en imitant ses propres réponses, sur les seules données de sa spécialisation.
 base:
-  nom: Qwen/Qwen2.5-0.5B-Instruct
+  nom: Qwen/Qwen2.5-1.5B-Instruct
 
-donnees: {source: banking77, n_train: 3000, n_test: 1000, graine: 0}
+donnees:
+  source: clinc150                  # trois jeux sans texte commun : entraînement, réglage, test
+  n_entrainement: null              # null : tout l'entraînement (14 995)
+
+systeme: |-
+  You route the requests made to a virtual assistant. Reply with exactly one intent label from this list, and nothing else.
+  Intents: {intentions}
 
 specialiste:
-  entrainement: {max_length: 640, epochs: 1, batch: 4, accumulation: 4, gradient_checkpointing: true, lr: 1.0e-5,
-                 warmup: 0.03, scheduler: cosine, logging_steps: 50}
+  perte_sur_la_reponse: true        # un exemple à la fois : logits calculés sur la réponse seule
+  plongements_8_bits: true
+  entrainement: {max_length: 1024, epochs: 2, batch: 1, accumulation: 16, gradient_checkpointing: true, lr: 1.0e-5,
+                 warmup: 40, scheduler: cosine, logging_steps: 50, optim: adamw_bnb_8bit}
+
+elagage:
+  paliers: [2, 2, 2, 2]             # couches retirées avant chaque réparation courte
+  methode: influence                # ShortGPT : la couche qui transforme le moins sa représentation
+  temoin: hasard                    # même nombre de couches, tirées au hasard, même réparation
+  calibration: 128                  # exemples d'entraînement qui servent à choisir les couches, absents de la réparation
+
+# La réparation présente au plus autant d'exemples (28 800) que la spécialisation (29 990), tirés des mêmes données.
+reparation:
+  courte:                           # après chaque palier
+    exemples: 3200
+    plongements_8_bits: true
+    entrainement: {max_steps: 200, batch: 1, accumulation: 16, gradient_checkpointing: true, lr: 2.0e-5, warmup: 20,
+                   scheduler: cosine, logging_steps: 50, optim: adamw_bnb_8bit}
+  longue:                           # après le dernier palier, sur toutes les données
+    plongements_8_bits: true
+    entrainement: {max_steps: 1000, batch: 1, accumulation: 16, gradient_checkpointing: true, lr: 2.0e-5, warmup: 40,
+                   scheduler: cosine, logging_steps: 50, optim: adamw_bnb_8bit}
 
 evaluation:
-  mode: etiquette
-  n: 1000
-  max_new_tokens: 16
+  n_test: null                      # null : tout le test (4 500)
+  n_reglage: 500                    # courbe de qualité selon le nombre de couches retirées
   batch: 32
-  n_textes_generaux: 50
-  systeme: |-
-    You route the messages of a bank's customers. Reply with exactly one intent label from this list, and nothing else.
-    Intents: {intentions}
+  n_textes_generaux: 50             # perplexité hors tâche
+  quantification: 4bit              # spécialiste quantifié, rapporté à titre de comparaison
+  duree: {prompts: 128, nouveaux_tokens: 8, repetitions: 5}
 
-calibration:
-  n: 128                            # messages de la tâche (prompt complet), pas du texte général : l'importance est celle de la tâche
-
-# Taux fixés avant la mesure. largeur : part des neurones MLP retirés (Minitron) ; couches : blocs retirés sur 24
-# (ShortGPT) ; wanda et 2:4 : la moitié des poids de chaque couche linéaire (non structuré, sans gain de vitesse
-# sans noyau creux).
-methodes:
-  - {nom: largeur-0.5, methode: largeur, ratio_largeur: 0.5}
-  - {nom: couches-8, methode: couches, n_couches: 8}
-  - {nom: wanda-0.5, methode: wanda, sparsite: 0.5}
-  - {nom: "2-4", methode: "2:4"}
-
-cicatrisation:
-  n_messages: 6000                  # messages d'entraînement de banking77, avec leur intention, au format du prompt
-  longueur_bloc: 1024
-  tranche: 128                      # KL par tranches de positions : Wanda et 2:4, à taille pleine, tiennent sur 12 Go (null : en une fois)
-  entrainement:
-    max_steps: 200
-    batch: 1                      # les logits de l'élève et de l'enseignant (vocabulaire de 152 000) tiennent sur 12 Go
-    accumulation: 16
-    optim: adamw_bnb_8bit
-    lr: 2.0e-5
-    warmup: 20
-    logging_steps: 20
-    gradient_checkpointing: true
-
-# Critère, fixé avant la mesure, sur la méthode désignée : borne basse de l'intervalle à 95 % de (élagué cicatrisé −
-# spécialiste) ≥ −marge, et gain d'au moins `gain_min` en durée d'évaluation (1 000 messages) ou en paramètres.
+# Critère, fixé avant la mesure, sur le test : origine entre les bornes et spécialiste au-dessus du plancher ; borne basse
+# à 95 % de (élagué − spécialiste) ≥ −marge ; durée de génération réduite d'au moins `gain_min` ; borne basse à 95 % de
+# (élagué − témoin au hasard) > 0. Une démonstration vaut sur chaque graine.
 critere:
-  methode: largeur-0.5
+  origine: [0.40, 0.60]
+  specialiste_min: 0.90
   marge: 0.02
   gain_min: 0.20
 
-sauvegarder: false
+sauvegarder: false                  # true : garde le spécialiste et les modèles élagués
 
 quick:
   base: {nom: HuggingFaceTB/SmolLM2-135M-Instruct}
-  donnees: {source: banking77, n_train: 32, n_test: 8, graine: 0}
+  donnees: {source: clinc150, n_entrainement: 32}
+  systeme: "Reply with exactly one intent label from this list, and nothing else. Intents: {intentions}"
   specialiste:
-    entrainement: {max_length: 640, epochs: 1, batch: 8, accumulation: 1, logging_steps: 10}
+    perte_sur_la_reponse: true
+    plongements_8_bits: false
+    entrainement: {epochs: 1, batch: 1, accumulation: 2, gradient_checkpointing: false, warmup: 1, optim: adamw_torch}
+  elagage: {paliers: [1, 1], calibration: 8}
+  reparation:
+    courte: {exemples: 16, plongements_8_bits: false,
+             entrainement: {max_steps: 2, accumulation: 2, gradient_checkpointing: false, warmup: 1, optim: adamw_torch}}
+    longue: {plongements_8_bits: false,
+             entrainement: {max_steps: 2, accumulation: 2, gradient_checkpointing: false, warmup: 1, optim: adamw_torch}}
   evaluation:
-    n: 8
+    n_test: 8
+    n_reglage: 8
     batch: 8
     n_textes_generaux: 4
-    systeme: "Reply with exactly one intent label from this list, and nothing else. Intents: {intentions}"
-  calibration: {n: 4}
-  methodes:
-    - {nom: largeur-0.5, methode: largeur, ratio_largeur: 0.5}
-    - {nom: couches-8, methode: couches, n_couches: 8}
-    - {nom: wanda-0.5, methode: wanda, sparsite: 0.5}
-    - {nom: "2-4", methode: "2:4"}
-  cicatrisation:
-    n_messages: 16
-    longueur_bloc: 256
-    entrainement: {max_steps: 2, batch: 2, accumulation: 1, gradient_checkpointing: false, optim: adamw_torch}
+    duree: {prompts: 8, nouveaux_tokens: 4, repetitions: 3}
