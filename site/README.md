@@ -1,6 +1,6 @@
 # AmeliorIA — site
 
-Site statique qui présente les méthodes du dépôt : arbre de décision, une fiche par méthode, installation et statut des exemples, lexique. Moteur repris de memoria-gcp : contenu en Markdown dans `content/`, compilé par `build/build.py` en `www/data/content.js`, plus une page HTML statique par section pour le référencement.
+Site statique qui présente les méthodes du dépôt : arbre de décision, une fiche par méthode, installation et statut des exemples, lexique. Moteur repris de memoria-gcp : contenu en Markdown dans `content/`, compilé par `build/build.py` en une page HTML par section, `www/data/content.js` (plan du site : onglets et menus) et `www/data/search.js` (texte de la recherche, chargé à la demande). Une adresse `#section` mène à la page de la section.
 
 ```bash
 make site                 # depuis la racine du dépôt : build, puis ouvrir site/www/index.html
