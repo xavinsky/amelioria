@@ -14,7 +14,7 @@ Schéma : [docs/schemas-methodes.md](../docs/schemas-methodes.md#m16) (ce que la
 |---|---|---|
 | `magnitude` | Les poids de plus petite valeur absolue, dans chaque ligne | Aucun gain de vitesse sans moteur sparse. Référence de comparaison |
 | `wanda` | Score `|W_ij| · ‖X_j‖₂` : un petit poids sur une entrée à forte activation reste important. Calibration sans rétropropagation | Idem, mais bien meilleure qualité que magnitude à 50 % |
-| `2:4` | Dans chaque groupe de 4 poids, les 2 moins importants (score Wanda) | Accélération réelle ~1,3 à 1,6× sur GPU Ampere et plus récents (noyaux 2:4, vLLM) |
+| `2:4` | Dans chaque groupe de 4 poids, les 2 moins importants (score Wanda) | Le matériel des GPU Ampere et plus récents sait l'accélérer, mais [vLLM](https://github.com/vllm-project/vllm/pull/36799) et [llm-compressor](https://github.com/vllm-project/llm-compressor/pull/3377) ne le prennent plus en charge |
 | `couches` | Les blocs dont la sortie ressemble le plus à l'entrée (Block Influence = 1 - cos) | Modèle plus petit et plus rapide, proportionnellement |
 | `largeur` | Les neurones MLP les moins activés : `gate`/`up` perdent des lignes, `down` des colonnes | Modèle plus petit et plus rapide |
 
@@ -46,7 +46,7 @@ Ailleurs sur tekio.org — prérequis : [MemorIA ▸ Compresser un modèle](http
 ## Quand l'utiliser
 
 - ✅ Produire une famille de modèles plus petits à partir d'un grand, avec distillation. Moins cher qu'un pré-entraînement : Llama-3.1-Minitron 4B.
-- ✅ Accélérer l'inférence avec 2:4 ou l'élagage structuré.
+- ✅ Accélérer l'inférence avec l'élagage structuré.
 - ⚠️ Non structuré sans moteur sparse : aucun gain de mémoire ni de vitesse en PyTorch standard. Intérêt surtout pour la compression combinée à la quantification.
 - ❌ Élagage structuré agressif sans budget de cicatrisation : la qualité s'effondre.
 
@@ -151,7 +151,7 @@ python run.py --set methode=largeur --set ratio_largeur=0.3 --set cicatrisation.
 | Couches : 6 blocs sur 24 retirés (494 → 405 M paramètres), après cicatrisation | 0,09 [0,063 ; 0,128] | 26,7 | 148 |
 
 - **La cicatrisation récupère une partie de la tâche**, pas toute : Wanda reste 0,22 sous l'original ([−0,27 ; −0,17]), 2:4 0,50 sous.
-- **Aucun gain de vitesse** en PyTorch standard pour Wanda et 2:4 : les zéros sont stockés et multipliés comme les autres poids. Le 2:4 n'accélère qu'avec des noyaux dédiés (vLLM, TensorRT).
+- **Aucun gain de vitesse** en PyTorch standard pour Wanda et 2:4 : les zéros sont stockés et multipliés comme les autres poids. Le 2:4 n'accélère qu'avec des noyaux dédiés, que vLLM ne fournit plus.
 - **L'élagage structuré rend le modèle réellement plus petit, mais la tâche s'effondre.** Retirer 6 couches accélère la génération de 8 % pour 18 % de paramètres en moins ; la tâche ne revient qu'à 0,09. La perplexité générale, elle, revient près de l'original (26,7 contre 22,3) : la cicatrisation restaure la langue, pas la compétence.
 - **Conclusion : à cette taille et à ce budget, l'élagage ne paie pas.** Un modèle de 0,5B a peu de redondance, et 1 000 pas de distillation (environ 4 millions de tokens) ne suffisent pas. Les gains publiés (Minitron : 8B → 4B) portent sur des modèles bien plus grands, cicatrisés sur des dizaines de milliards de tokens.
 
@@ -170,7 +170,7 @@ python run.py --set methode=largeur --set ratio_largeur=0.3 --set cicatrisation.
 Écarts appariés : Wanda −0,104 [−0,156 ; −0,052], 2:4 −0,320 [−0,388 ; −0,252], nets.
 
 - **À 7B, l'élagage non structuré garde l'essentiel sans cicatrisation** : 87 % de l'exactitude (0,72 sur 0,82), contre 39 % à 0,5B (0,34 sur 0,88, voir plus haut). La hausse de perplexité (+22 %) est de l'ordre de celle que publie Wanda sur LLaMA-7B.
-- **Mais la perte reste nette sur une tâche de raisonnement** : 10 points, et 32 points avec le motif 2:4, le seul qui accélère sur les GPU actuels. Sans cicatrisation, un 7B élagué n'est pas utilisable à la place de l'original.
+- **Mais la perte reste nette sur une tâche de raisonnement** : 10 points, et 32 points avec le motif 2:4, le seul des deux que le matériel des GPU actuels sait accélérer. Sans cicatrisation, un 7B élagué n'est pas utilisable à la place de l'original.
 
 ### Part de l'exactitude conservée selon la taille (même protocole, sans cicatrisation)
 
@@ -263,9 +263,9 @@ Conséquence pour cet exemple : à 0,5B, 1,5B et 3B, il mesure la part de l'exac
 
 ## Grosse infra
 
-- L'**élagage** reste léger : Wanda ou SparseGPT sur un 70B se font couche par couche sur 1 à 2 GPU (llm-compressor, [`infra/lancer.sh`](infra/lancer.sh)).
+- L'**élagage** reste léger : Wanda ou SparseGPT sur un 70B se font couche par couche sur 1 à 2 GPU, sur le principe de la [variante grand modèle](variantes/grand-modele).
 - La **cicatrisation par distillation** est coûteuse. Minitron distille sur ~100 Md de tokens pour un 8B → 4B : c'est un travail multi-nœuds ([`infra/config.yaml`](infra/config.yaml), Slurm).
-- Outillage industriel : NVIDIA TensorRT Model Optimizer + NeMo (élagage profondeur, largeur, têtes, dimension cachée ; distillation), llm-compressor (SparseGPT 2:4 → vLLM).
+- Outillage industriel : NVIDIA TensorRT Model Optimizer + NeMo (élagage profondeur, largeur, têtes, dimension cachée ; distillation).
 
 ## Pièges
 

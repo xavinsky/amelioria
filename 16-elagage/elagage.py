@@ -1,6 +1,6 @@
 """Algorithmes d'élagage, en PyTorch pur, pour les LLM de la famille LLaMA / Qwen / Mistral / SmolLM.
 
-Non structuré (zéros épars) : magnitude, wanda, 2:4 (semi-structuré, accéléré sur GPU Ampere+).
+Non structuré (zéros épars) : magnitude, wanda, 2:4 (semi-structuré, motif que le matériel des GPU Ampere+ sait accélérer).
 Structuré (le modèle rétrécit vraiment) : couches (ShortGPT), largeur (neurones MLP, recette Minitron).
 """
 
