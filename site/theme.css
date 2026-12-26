@@ -1,0 +1,186 @@
+/* Style propre au site AmeliorIA, ajouté à celui de moteur-publication */
+
+.top-tab-github{display:inline-flex; align-items:center; gap:6px; text-decoration:none;}
+
+.nav-projet{display:flex; flex-direction:column; gap:2px; padding-top:8px; padding-bottom:8px; text-decoration:none;}
+.nav-projet-nom{font-weight:600;}
+.nav-projet-desc{font-size:12px; line-height:1.4; opacity:0.85;}
+
+@media (max-width:820px){
+  .md :not(td) > a{overflow-wrap:anywhere;}
+}
+
+/* ---------- AmeliorIA : statut des exemples (marqueurs [!DEMONTRE], [!NONPROUVE], [!NONTESTE]) ---------- */
+.md li.untested, .md tr.untested td{color:var(--muted);}
+.status-badge.proven, .status-badge.unproven, .status-badge.review, .status-badge.ready, .status-badge.untested{
+  display:inline-block;
+  font-family:var(--font-mono);
+  font-size:10.5px;
+  font-weight:700;
+  line-height:1.4;
+  padding:0 6px;
+  color:#fff;
+  vertical-align:1px;
+  white-space:nowrap;
+}
+.status-badge.proven{background:var(--sec2);}
+.status-badge.unproven{background:var(--sec4);}
+.status-badge.review{background:#B3261E;}
+.status-badge.ready{background:var(--sec1);}
+.status-badge.untested{background:var(--muted);}
+.status-badge.proven, .status-badge.unproven, .status-badge.ready{color:#111;}
+.status-badge.untested{color:var(--bg);}
+
+/* ---------- AmeliorIA : catégories de méthodes (arbre de décision, légende) ---------- */
+/* Teintes de catégorie : palette catégorielle propre, validée par le validateur de palettes du skill
+   dataviz (5 teintes, toutes paires, fond clair et sombre ; séparation daltonisme 6,4 : légende et
+   noms de méthode écrits dans chaque case comme second codage). Mêmes valeurs dans les deux thèmes. */
+:root{--cat-donnees:#3360C4; --cat-signal:#E07020; --cat-chirurgie:#A0459E;
+      --cat-remodeler:#8A6D1E; --cat-inference:#139A8A;}
+.arbre-figure svg{max-width:960px; min-width:760px;}
+.flow-box.branche{fill:var(--card); stroke:var(--ink); stroke-width:1.2;}
+.flow-box.racine{fill:var(--card); stroke:var(--ink); stroke-width:1.6;}
+.flow-label.racine-label{fill:var(--ink); font-size:13.5px; font-weight:700;}
+.arbre .flow-box.leaf{stroke-width:1.8;}
+.flow-box.leaf.cat-donnees{fill:color-mix(in srgb, var(--cat-donnees) 18%, var(--card)); stroke:var(--cat-donnees);}
+.flow-box.leaf.cat-signal{fill:color-mix(in srgb, var(--cat-signal) 18%, var(--card)); stroke:var(--cat-signal);}
+.flow-box.leaf.cat-chirurgie{fill:color-mix(in srgb, var(--cat-chirurgie) 18%, var(--card)); stroke:var(--cat-chirurgie);}
+.flow-box.leaf.cat-remodeler{fill:color-mix(in srgb, var(--cat-remodeler) 18%, var(--card)); stroke:var(--cat-remodeler);}
+.flow-box.leaf.cat-inference{fill:color-mix(in srgb, var(--cat-inference) 18%, var(--card)); stroke:var(--cat-inference);}
+.feuille-si{font-family:var(--font-mono); font-size:9.5px; fill:var(--muted);}
+.feuille-nom{font-size:11.5px; font-weight:700;}
+.leaf-link{cursor:pointer;}
+.leaf-link:hover .flow-box.leaf{stroke-width:2.4;}
+.leaf-link:hover .feuille-nom{text-decoration:underline;}
+.leaf-a-venir{opacity:0.75;}
+.arbre-legende{display:flex; flex-wrap:wrap; justify-content:center; gap:6px 16px; list-style:none;
+  margin:10px 0 2px; padding:0; font-size:12px; color:var(--muted);}
+.arbre-legende li{display:flex; align-items:center; gap:6px;}
+.arbre-legende li::before{content:""; width:12px; height:12px; border:1.5px solid; flex:none;}
+.arbre-legende li.cat-donnees::before{border-color:var(--cat-donnees); background:color-mix(in srgb, var(--cat-donnees) 18%, var(--card));}
+.arbre-legende li.cat-signal::before{border-color:var(--cat-signal); background:color-mix(in srgb, var(--cat-signal) 18%, var(--card));}
+.arbre-legende li.cat-chirurgie::before{border-color:var(--cat-chirurgie); background:color-mix(in srgb, var(--cat-chirurgie) 18%, var(--card));}
+.arbre-legende li.cat-remodeler::before{border-color:var(--cat-remodeler); background:color-mix(in srgb, var(--cat-remodeler) 18%, var(--card));}
+.arbre-legende li.cat-inference::before{border-color:var(--cat-inference); background:color-mix(in srgb, var(--cat-inference) 18%, var(--card));}
+
+/* ---------- AmeliorIA : critères et coûts (arbre de décision, fiches) ---------- */
+.feuille-critere{font-family:var(--font-body); font-size:10.5px; font-weight:600; fill:var(--ink);}
+/* Icônes de coût (www/icons/, vert pour le calcul, bleu pour le temps, teintes lisibles sur les deux
+   thèmes) : atténuées quand le niveau n'est pas atteint */
+.ico-img.off{opacity:0.18;}
+.couts{white-space:nowrap;}
+.couts svg{vertical-align:-1px;}
+.md .couts{font-size:0.92em; color:var(--muted);}
+.arbre-lecture{max-width:900px; margin:8px auto 0; font-size:12.5px; line-height:1.6; color:var(--muted); text-align:left;}
+.couts-legende{display:block;}
+.couts-legende svg{vertical-align:-1px;}
+.criteres-table td{vertical-align:top;}
+.criteres-table .quand{font-family:var(--font-mono); font-size:10.5px; color:var(--muted);}
+.criteres-note{font-size:12.5px; color:var(--muted);}
+.block-diagram .couts-legende svg{display:inline; width:30px; min-width:0; height:14px; margin:0;}
+.couts svg{display:inline; width:41px; min-width:0; height:13px; margin:0;}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .ico-img.off{opacity:0.32;} }
+:root[data-theme="dark"] .ico-img.off{opacity:0.32;}
+
+/* Légende des coûts : mini-tableau sous l'arbre */
+.legende-couts{margin:0; border-collapse:collapse; font-size:12.5px; color:var(--ink);}
+.legende-couts th{font-family:var(--font-mono); font-size:10.5px; font-weight:600; text-transform:uppercase;
+  letter-spacing:0.05em; color:var(--muted); text-align:left; padding:3px 10px; border-bottom:1px solid var(--line);}
+.legende-couts td{padding:3px 10px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap;}
+.legende-couts td:nth-child(2), .legende-couts td:nth-child(4){border-left:1px solid var(--line);}
+.legende-couts td.cat-cellule{border:1.8px solid; padding:4px 10px; font-weight:600;}
+.legende-couts td.vide{border-bottom:none;}
+.legende-couts td.vide{color:var(--muted);}
+.block-diagram .legende-couts svg{display:inline; width:41px; min-width:0; height:14px; margin:0; vertical-align:-2px;}
+.arbre-lecture.credit{text-align:center; font-size:11.5px;}
+.legende-couts td.cat-donnees{border-color:var(--cat-donnees); background:color-mix(in srgb, var(--cat-donnees) 18%, var(--card));}
+.legende-couts td.cat-signal{border-color:var(--cat-signal); background:color-mix(in srgb, var(--cat-signal) 18%, var(--card));}
+.legende-couts td.cat-chirurgie{border-color:var(--cat-chirurgie); background:color-mix(in srgb, var(--cat-chirurgie) 18%, var(--card));}
+.legende-couts td.cat-remodeler{border-color:var(--cat-remodeler); background:color-mix(in srgb, var(--cat-remodeler) 18%, var(--card));}
+.legende-couts td.cat-inference{border-color:var(--cat-inference); background:color-mix(in srgb, var(--cat-inference) 18%, var(--card));}
+.legende-couts + .arbre-lecture{margin-top:10px;}
+
+/* Pictogrammes de contrainte (accès au modèle, données à fournir) : Lucide, trait à la couleur du texte */
+.picto{color:var(--ink);}
+.block-diagram .legende-couts svg.picto, .md svg.picto{display:inline; width:13px; min-width:0; height:13px; margin:0; vertical-align:-2px;}
+.contrainte{white-space:nowrap;}
+.legende-blocs{display:flex; flex-wrap:wrap; justify-content:center; align-items:flex-start; gap:12px 28px; margin-top:12px;}
+.legende-couts tr.sous-titre th{padding-top:6px;}
+.legende-couts tr.sous-titre:not(:first-child) th{padding-top:12px;}
+.picto-verificateur{color:#23A055;}
+.md img.picto-img, .legende-couts img.picto-img{display:inline; vertical-align:-2px;}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .picto-img{filter:invert(1);} }
+:root[data-theme="dark"] .picto-img{filter:invert(1);}
+.decision-figure svg.decision{width:auto; max-width:100%; min-width:0; height:auto;}
+
+#topnav .brand{padding-left:12px;}
+.picto-True{color:var(--sec1-dark);}
+/* Légende en colonnes : un petit tableau par sorte d'information */
+.legende-blocs{gap:10px 22px; flex-wrap:wrap;}
+.legende-couts{font-size:12px;}
+.legende-couts td{padding:3px 8px;}
+.legende-couts td.cat-cellule{padding:3px 8px;}
+.md .legende-couts td, .md .legende-couts th, .legende-couts td, .legende-couts th{font-size:12px; line-height:1.4;}
+.legende-couts td.cat-cellule{font-size:12px;}
+.legende-blocs{gap:10px 14px;}
+.legende-blocs{gap:10px 10px;}
+.md .legende-couts td, .legende-couts td{padding:3px 6px;}
+/* Arbre général : texte plus gros, dessin sur toute la largeur du cadre */
+.arbre-figure svg.arbre-general{max-width:960px; min-width:700px;}
+.arbre-general .racine-label{font-size:17px;}
+.arbre-general .branche-label{font-size:15.5px; font-weight:700;}
+.arbre-general .feuille-nom{font-size:15px;}
+.arbre-general .feuille-critere{font-size:13.5px;}
+
+/* Cases cliquables des arbres et graphes : changement net au survol */
+.leaf-link{cursor:pointer;}
+.leaf-link .flow-box{transition:fill 0.12s ease, stroke-width 0.12s ease;}
+.leaf-link:hover .flow-box.leaf{stroke-width:3;}
+.leaf-link:hover .flow-box.leaf.cat-donnees{fill:color-mix(in srgb, var(--cat-donnees) 42%, var(--card));}
+.leaf-link:hover .flow-box.leaf.cat-signal{fill:color-mix(in srgb, var(--cat-signal) 42%, var(--card));}
+.leaf-link:hover .flow-box.leaf.cat-chirurgie{fill:color-mix(in srgb, var(--cat-chirurgie) 42%, var(--card));}
+.leaf-link:hover .flow-box.leaf.cat-remodeler{fill:color-mix(in srgb, var(--cat-remodeler) 42%, var(--card));}
+.leaf-link:hover .flow-box.leaf.cat-inference{fill:color-mix(in srgb, var(--cat-inference) 42%, var(--card));}
+.leaf-link:hover .feuille-nom{text-decoration:underline;}
+.branche-link:hover .flow-box.branche{fill:var(--tone-bright); stroke-width:2.4;}
+.branche-link:hover .branche-label{text-decoration:underline;}
+.md td:has(> code:only-child){white-space:nowrap;}
+.duree{white-space:nowrap;}
+
+/* Schémas Mermaid des exemples : fond clair dans les deux thèmes (couleurs fixées dans le schéma) */
+pre.mermaid{background:#FFFFFF; box-shadow:var(--shadow-card); padding:14px; margin:0 0 16px; overflow-x:auto;
+  text-align:center; color:#374151;}
+.md-card pre.mermaid{box-shadow:none; border:1px solid var(--line);}
+pre.mermaid svg{max-width:100%; height:auto;}
+
+/* Carte d'avancement des exemples : une colonne par famille, un carré par démonstration */
+.carte{background:var(--card); box-shadow:var(--shadow-card); padding:10px 12px; margin:8px 0 14px;}
+.md .carte p{margin:0;}
+.md .carte a{border-bottom:none;}
+.carte-total{font-family:var(--font-display); font-weight:700; font-size:1.1em; padding-bottom:8px;}
+.carte-familles{display:grid; grid-template-columns:repeat(auto-fill, minmax(138px, 1fr)); gap:14px 10px;}
+.md .carte a.carte-entete{display:block; font-family:var(--font-display); font-weight:700; color:var(--accent);}
+.carte-barre{display:flex; flex-wrap:wrap; gap:2px; padding:3px 0 7px; margin-bottom:7px; border-bottom:2px solid var(--accent);}
+.carte-methode{margin-bottom:8px; line-height:1.35;}
+.md .carte a.carte-code{font-family:var(--font-display); font-weight:700; color:var(--ink); margin-right:3px;}
+.md .carte a.carte-titre{display:block; font-size:.88em; color:var(--muted);}
+.md .carte a.carte-code:hover, .md .carte a.carte-titre:hover, .md .carte a.carte-entete:hover{text-decoration:underline;}
+.carre{display:inline-block; width:12px; height:12px; vertical-align:-1px; margin-right:2px;}
+.carte-barre .carre{margin-right:0;}
+.carre.proven{background:var(--sec2);}
+.carre.unproven{background:var(--sec4);}
+.carre.review{background:#B3261E;}
+.carre.ready{background:var(--sec1);}
+a.carre:hover, a.carre:focus-visible{outline:2px solid var(--ink); outline-offset:1px;}
+.carte-legende{display:flex; flex-wrap:wrap; gap:4px 14px; font-size:.88em; padding-top:4px;}
+.md tr.flash td{animation:carte-flash 1.8s ease-out;}
+@keyframes carte-flash{0%, 40%{background:var(--sec4-soft);}}
+
+/* Tableau des exigences d'une preuve : intitulés lisibles en première colonne, texte à la ligne partout
+   (une cellule de texte contenant une seule commande n'est pas une cellule de commande) */
+.md h2[id$="--ce-qu-exige-une-preuve"] + table td:first-child,
+.md h2[id$="--ce-qu-exige-une-preuve"] + .table-wrap td:first-child{width:28%; min-width:11em; font-weight:700;}
+.md h2[id$="--ce-qu-exige-une-preuve"] + table td,
+.md h2[id$="--ce-qu-exige-une-preuve"] + .table-wrap td{white-space:normal;}
+
+  #topnav #depot-link{order:1;}

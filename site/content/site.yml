@@ -5,8 +5,35 @@
 # (code et titre) est repris de exemples.yaml par le build.
 
 title: AmeliorIA
-# Dépôt public du code : onglet « GitHub » du menu, liens des exemples vers leur dossier (branche main).
-github: https://github.com/xavinsky/amelioria
+
+# Réglages du moteur de publication (moteur-publication). Les chemins sont relatifs à la racine du dépôt.
+moteur:
+  groupe: groupe_tekio
+  nom: AmeliorIA
+  cle: amelioria                  # préfixe des préférences du navigateur (zoom, thème, menu)
+  generateur: amelioria build/build.py
+  url: https://tekio.org/amelioria/
+  github: https://github.com/xavinsky/amelioria
+  onglet_github: true
+  titre: "AmeliorIA : améliorer un modèle d'IA sans le réentraîner de zéro"
+  description: "Améliorer un modèle d'IA existant sans le réentraîner de zéro : 20 méthodes (fine-tuning, LoRA, DPO, RL, distillation, fusion, quantification, RAG...), un arbre de décision et des exemples exécutables au statut mesuré."
+  description_donnees: "Améliorer un modèle d'IA existant sans le réentraîner de zéro : 20 méthodes (fine-tuning, LoRA, DPO, RL, distillation, fusion, quantification, RAG...), un arbre de décision et des exemples exécutables au statut mesuré."
+  marque: "<div class=\"marque\">Amelior<sup>IA</sup></div>"
+  lexique_titre: "Lexique : termes de l'amélioration des modèles d'IA"
+  lexique_description: "Lexique en français de l'amélioration des modèles d'IA : {n} termes et sigles (LoRA, DPO, RAG, quantification...), chacun relié à la section qui le détaille."
+  titres_pages:
+    "*": "{titre} : {rubrique}"
+  extensions: [marqueurs, fiches, site/build/extension.py]
+  scripts: ["https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"]
+  marqueurs:
+    SOMMEIL: ["dormant", "🧊", "Projet en sommeil : dépôt non archivé, sans développement actif depuis plus d'un an. Déconseillé pour un nouveau projet."]
+    PREVERSION: ["preview", "préversion", "Préversion : sans engagement de disponibilité ni de support, peut changer ou être arrêtée : à éviter en production."]
+    DECONSEILLE: ["discouraged", "déconseillé", "Déconseillé : hors de la pratique standard, ou pérennité incertaine. L'explication figure dans le texte."]
+    DEMONTRE: ["proven", "démontré", "Démontré : l'exemple mesure un gain net sur le besoin visé, en configuration complète. Les réserves éventuelles sont indiquées à côté du résultat."]
+    NONPROUVE: ["unproven", "non prouvé", "Non prouvé : l'exemple s'exécute, mais son résultat ne démontre pas encore le gain de la méthode. La raison est indiquée à côté du résultat."]
+    AREEXAMINER: ["review", "à réexaminer", "À réexaminer : trois façons de prouver la méthode ont échoué. On s'arrête : la méthode ou la façon de la démontrer est à reprendre. L'avertissement figure à côté du résultat."]
+    PRETATESTER: ["ready", "prêt à tester", "Prêt à tester : le code de la démonstration est écrit, le calcul sur le GPU local reste à lancer."]
+    NONTESTE: ["untested", "non testé", "Non testé : le code existe mais n'a jamais été exécuté (versions grosse infra des dossiers infra/)."]
 
 # Autres projets IA de tekio.org, listés dans le menu latéral de l'Accueil.
 projets:

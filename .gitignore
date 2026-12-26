@@ -10,3 +10,12 @@ qdrant_data/
 wandb/
 travail/
 CLAUDE.md
+
+# Site : produit par moteur-publication
+site/www/*.html
+site/www/data/
+site/www/media/
+site/www/engine.js
+site/www/style.css
+site/www/tux.png
+site/www/sitemap.xml
