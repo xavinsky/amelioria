@@ -35,18 +35,6 @@ moteur:
     PRETATESTER: ["ready", "prêt à tester", "Prêt à tester : le code de la démonstration est écrit, le calcul sur le GPU local reste à lancer."]
     NONTESTE: ["untested", "non testé", "Non testé : le code existe mais n'a jamais été exécuté (versions grosse infra des dossiers infra/)."]
 
-# Autres projets IA de tekio.org, listés dans le menu latéral de l'Accueil.
-projets:
-  - nom: MemorIA
-    url: https://tekio.org/memoria/
-    desc: Aide-mémoire data science et IA — ML, deep learning, RL, maths, LLM et MLOps, syntaxes, lexique et références.
-  - nom: ExemplIA
-    url: https://tekio.org/exemplia/
-    desc: Usage des LLM en entreprise, sur modèles locaux, avec garde, évaluation et observabilité.
-  - nom: MemorIA GCP
-    url: https://tekio.org/memoria-gcp/
-    desc: Aide-mémoire data, IA et DevOps sur Google Cloud.
-
 pages:
   - key: accueil
     label: Accueil
