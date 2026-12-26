@@ -8,7 +8,7 @@ Source unique du texte : le README du dossier, dont toutes les sections ont les 
             (exemples.yaml), Utilisation, Paramètres
             principaux, Grosse infra.
 Propre au site, facultatif : NN-dossier/fiche.yaml (`id`, `aka` : autre nom, `schema` : schéma
-d'intégration décrit comme pour build/schema.py).
+d'intégration décrit comme pour moteur_publication/extensions/schema_yaml.py).
 
 Liens du README réécrits pour le site : un autre dossier de méthode mène à sa page Concept ; les autres
 chemins relatifs (fichiers, variantes, socle commun) mènent au code sur GitHub (dépôt de site.yml), ou deviennent
