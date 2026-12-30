@@ -29,7 +29,7 @@ Ailleurs sur tekio.org — prérequis : [MemorIA ▸ Adapter un LLM](https://tek
 | Audio / speech | Whisper, wav2vec2 | ✅ | [`variantes/audio-whisper`](variantes/audio-whisper) : français, mesure du WER |
 | Multimodal | Qwen2.5-VL, LLaVA, Idefics | ✅ | Même `SFTTrainer`, avec des messages contenant des images (voir la doc TRL « VLM SFT ») |
 | Diffusion | Stable Diffusion, Flux | ✅ | Fine-tuning complet ou DreamBooth : voir [03 variante diffusion](../03-peft/variantes/diffusion-lora), en passant de LoRA à `train_text_to_image.py` |
-| Modèle fermé via API | GPT-4o, Claude, Gemini | ⚠️ | Fine-tuning « as a service » (OpenAI, Vertex AI Gemini, Bedrock) : on envoie un JSONL au même format prompt/réponse, sans accès aux poids |
+| Modèle fermé via API | GPT-4o, Claude, Gemini | ⚠️ | Fine-tuning « as a service » (OpenAI, Gemini platform, Bedrock) : on envoie un JSONL au même format prompt/réponse, sans accès aux poids |
 
 ## Quand l'utiliser
 
