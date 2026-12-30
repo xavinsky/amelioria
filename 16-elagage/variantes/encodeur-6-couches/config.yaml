@@ -1,0 +1,57 @@
+# Élagage de couches d'un encodeur spécialisé : poste local (GPU 12 Go)
+# Le spécialiste (BERT-base fine-tuné sur les 150 intentions de CLINC150, tête de classification) perd 6 de ses 12 couches
+# (50 %), puis il est réparé par distillation de ses propres sorties sur les données de sa spécialisation. Besoin d'entreprise :
+# un classifieur d'intentions plus rapide, au même niveau de qualité (Sajjad et al., 2004.03844 : retirer les couches du haut
+# d'un encodeur coûte peu ; ici un choix de couches et un témoin au hasard, avec mesure appariée sur 4 500 questions).
+base:
+  nom: google-bert/bert-base-uncased
+
+donnees:
+  source: clinc150                  # trois jeux sans texte commun : entraînement, réglage, test
+  n_entrainement: null              # null : tout l'entraînement (14 995)
+  longueur_max: 48                  # tokens : les phrases de CLINC150 sont courtes
+
+specialiste:
+  epochs: 5
+  batch: 32
+  lr: 5.0e-5
+  warmup: 0.1                       # part des pas
+
+elagage:
+  paliers: [2, 2, 2]                   # couches retirées avant chaque réparation courte
+  methode: influence                # ShortGPT : la couche qui transforme le moins sa représentation
+  temoin: hasard                    # même nombre de couches, tirées au hasard, même réparation
+  calibration: 256                  # exemples d'entraînement qui servent à choisir les couches
+
+reparation:                         # distillation : perte = alpha × KL(spécialiste || élève, température T) + (1 − alpha) × entropie croisée
+  alpha: 0.5
+  temperature: 2.0
+  courte: {epochs: 1, batch: 32, lr: 3.0e-5, warmup: 0.1}      # après chaque palier
+  longue: {epochs: 3, batch: 32, lr: 3.0e-5, warmup: 0.1}      # après le dernier palier
+
+evaluation:
+  n_test: null                      # null : tout le test (4 500)
+  n_reglage: 1000                   # courbe de qualité selon le nombre de couches retirées
+  batch: 128
+  duree: {lot: 128, repetitions: 7} # lots de phrases réelles du test, durée de la passe avant, en alternance
+
+# Critère, fixé avant la mesure, sur le test : spécialiste au-dessus du plancher ; borne basse à 95 % de (élagué − spécialiste)
+# ≥ −marge ; durée de la passe avant réduite d'au moins `gain_min` ; borne basse à 95 % de (élagué − témoin au hasard) > 0.
+# Une démonstration vaut sur chaque graine. Pas de condition sur l'origine : la tête de classification d'un encodeur n'a
+# pas de score avant spécialisation.
+critere:
+  specialiste_min: 0.90
+  marge: 0.02
+  gain_min: 0.25
+
+sauvegarder: false
+
+quick:
+  base: {nom: google/bert_uncased_L-4_H-256_A-4}
+  donnees: {source: clinc150, n_entrainement: 128}
+  specialiste: {epochs: 1, batch: 16}
+  elagage: {paliers: [1, 1], calibration: 16}
+  reparation:
+    courte: {epochs: 1, batch: 16}
+    longue: {epochs: 1, batch: 16}
+  evaluation: {n_test: 32, n_reglage: 16, batch: 16, duree: {lot: 16, repetitions: 3}}

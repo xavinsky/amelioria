@@ -6,6 +6,10 @@ perd autant de couches tirées au hasard et reçoit la même réparation. Chaque
 en génération contrainte aux intentions possibles (mesure du critère) et en génération libre, durée de génération, mémoire,
 perplexité hors tâche ; le spécialiste quantifié sert de comparaison.
 Étapes : spécialiste -> couches choisies par la méthode, puis au hasard -> mesures sur le test -> durées -> critère.
+Variantes : `specialiste.lora` (spécialisation par LoRA fusionnée, pour un modèle trop gros pour un entraînement complet),
+`reparation.*.lora` (réparation par LoRA), `donnees.lot_trie` (test réduit à un lot où le modèle d'origine réussit la
+moitié des questions, quand son score sur le test entier sort de la plage du critère), `evaluation.duree.echanger` (un
+seul modèle sur la carte pendant les durées).
 """
 
 import pathlib
@@ -47,12 +51,13 @@ def specialiser(cfg, tok, exemples, systeme) -> str:
     s, perte = cfg.specialiste, SFTTrainer.compute_loss
     if s.perte_sur_la_reponse:
         SFTTrainer.compute_loss = classification.perte_sur_la_reponse
-    if s.plongements_8_bits:
+    if s.get("plongements_8_bits"):
         progressif.plongements_8_bits()
+    lora = entrainement.config_lora(s.lora) if s.get("lora") else None
     trainer = entrainement.sft(charger(cfg.base.nom), tok, entrainement.exemples_sft(tok, exemples, systeme), s.entrainement,
-                               f"{cfg.sortie}/trainer-specialiste", max_length=s.entrainement.max_length)
+                               f"{cfg.sortie}/trainer-specialiste", peft_config=lora, max_length=s.entrainement.max_length)
     SFTTrainer.compute_loss = perte
-    modeles.sauvegarder(trainer.model, tok, dossier)
+    modeles.sauvegarder(trainer.model.merge_and_unload() if lora else trainer.model, tok, dossier)
     print(f"[specialiste] {len(exemples)} exemples, {trainer.mesures}")
     if reprise.EMPREINTE:
         marque.write_text(reprise.EMPREINTE)
@@ -92,16 +97,53 @@ def mesurer(cfg, tok, chemin, test, systeme, etiquettes, textes_ppl, quantificat
 
 def chronometrer(cfg, tok, chemins, prompts) -> dict:
     """Durées de génération face au spécialiste, en alternance : modèle élagué, puis spécialiste quantifié."""
-    d, ref = cfg.evaluation.duree, charger(chemins["specialiste"])
-    autres = {"elague": lambda: charger(chemins["elague"])}
-    if torch.cuda.is_available():
-        autres["quantifie"] = lambda: charger(chemins["specialiste"], cfg.evaluation.quantification)
+    d, echanger = cfg.evaluation.duree, cfg.evaluation.duree.get("echanger", False)
+
+    def hors_carte(m):   # attend en RAM : un modèle de 3B et son élagué ne tiennent pas ensemble sur la carte
+        if echanger:
+            m.to("cpu")
+            liberer()
+        return m
+
+    ref = hors_carte(charger(chemins["specialiste"]))
+    autres = {"elague": lambda: hors_carte(charger(chemins["elague"]))}
+    if torch.cuda.is_available() and cfg.evaluation.get("quantification"):
+        autres["quantifie"] = lambda: hors_carte(charger(chemins["specialiste"], cfg.evaluation.quantification))
     res = {}
     for nom, lire in autres.items():
         res[nom] = progressif.durees({"specialiste": ref, nom: lire()}, tok, prompts[: d.prompts], d.nouveaux_tokens,
-                                     batch=cfg.evaluation.batch, repetitions=d.repetitions)[nom]
+                                     batch=cfg.evaluation.batch, repetitions=d.repetitions,
+                                     echanger=echanger)[nom]
         print(f"[durees] {nom} : {res[nom]['gain_median']:.1%} de durée en moins")
     return res
+
+
+def lot_trie(cfg, tok, test, systeme, etiquettes) -> list[dict]:
+    """Lot de test où le modèle d'origine réussit exactement la moitié des questions, composé avant toute mesure du
+    spécialiste ou d'un modèle élagué : pour chaque réponse attendue, autant de questions réussies que ratées par
+    l'origine (tirage à graine fixe, la même pour toutes les graines d'entraînement). Les réponses que l'origine réussit
+    toujours ou jamais n'y figurent pas : leur nombre est rapporté."""
+    d = cfg.donnees
+    res = classification.exactitude_contrainte(charger(cfg.base.nom), tok, test, systeme, etiquettes, cfg.evaluation.batch)
+    liberer()
+    bas, haut = cfg.critere.origine
+    if not bas <= res["exactitude"] <= haut:
+        raise SystemExit(f"origine à {res['exactitude']:.3f} sur le test entier, hors de [{bas}, {haut}] : tâche écartée")
+    par_reponse: dict[str, dict[bool, list[dict]]] = {}
+    for ex, ok in zip(test, res["succes"]):
+        par_reponse.setdefault(ex["cible"], {True: [], False: []})[bool(ok)].append(ex)
+    rng, lot = random.Random(d.get("lot_graine", 0)), []
+    for reponse in sorted(par_reponse):
+        groupes = par_reponse[reponse]
+        k = min(len(groupes[True]), len(groupes[False]))
+        for ok in (True, False):
+            lot += rng.sample(groupes[ok], k)
+    if len(lot) < d.get("lot_min", 200):
+        raise SystemExit(f"lot trié de {len(lot)} questions seulement : trop petit pour une comparaison appariée")
+    absentes = sum(1 for g in par_reponse.values() if not min(len(g[True]), len(g[False])))
+    print(f"[lot trié] origine {res['exactitude']:.3f} sur {len(test)} questions -> lot de {len(lot)} à 50 % "
+          f"({absentes} réponses sur {len(par_reponse)} absentes du lot)")
+    return lot
 
 
 def critere(cfg, res) -> dict:
@@ -124,8 +166,8 @@ def critere(cfg, res) -> dict:
             **{k: int(v) for k, v in tenus.items()}, "atteint": atteint}
 
 
-def main():
-    cfg = config.charger(__file__)
+def main(fichier=__file__):
+    cfg = config.charger(fichier)   # une variante passe son propre fichier : son dossier porte sa config
     sortie = pathlib.Path(cfg.sortie)
     tok = modeles.charger_tokenizer(cfg.base.nom)
     jeux, etiquettes = donnees.trois_jeux(cfg.donnees.source)
@@ -133,6 +175,8 @@ def main():
     tirage = lambda ex, n: random.Random(cfg.graine).sample(ex, min(n or len(ex), len(ex)))
     train = tirage(jeux["entrainement"], cfg.donnees.get("n_entrainement"))
     test = tirage(jeux["test"], cfg.evaluation.get("n_test"))
+    if cfg.donnees.get("lot_trie"):
+        test = reprise.etape("lot-trie", lambda: lot_trie(cfg, tok, test, systeme, etiquettes))
     reglage = tirage(jeux["reglage"], cfg.evaluation.n_reglage)
     paires = [(modeles.prompt_texte(tok, ex["question"], systeme), ex["reponse"]) for ex in train]
     n_cal = cfg.elagage.calibration
@@ -161,7 +205,7 @@ def main():
     textes_ppl = donnees.textes_generaux(cfg.evaluation.n_textes_generaux, graine=123, split="test")
     mesure = lambda c, q=None: mesurer(cfg, tok, c, test, systeme, etiquettes, textes_ppl, q)
     res = {nom: reprise.etape(f"mesure-{nom}", lambda c=c: mesure(c)) for nom, c in chemins.items()}
-    if torch.cuda.is_available():
+    if torch.cuda.is_available() and cfg.evaluation.get("quantification"):
         res["quantifie"] = reprise.etape("mesure-quantifie", lambda: mesure(chemin, cfg.evaluation.quantification))
     for nom, coupe in coupes.items():
         res[nom].update(coupe)

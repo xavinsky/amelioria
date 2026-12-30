@@ -1,0 +1,47 @@
+# Calibrage de l'élagage d'un encodeur : où le choix des couches se voit-il ?
+# Pour chaque tâche et chaque nombre de couches retirées, quatre façons de choisir (influence ShortGPT, sommet de la pile,
+# perte sur la tâche, hasard) sont mesurées sur le jeu de réglage, sans réparation puis avec une réparation légère par
+# distillation. On cherche un point où le témoin au hasard garde entre 50 % et 75 % d'exactitude alors qu'une méthode
+# reste à moins de `marge` du spécialiste. Le test n'est jamais lu.
+base:
+  nom: google-bert/bert-base-uncased
+
+taches: [clinc150, banking77]
+donnees:
+  n_entrainement: null              # null : tout l'entraînement
+  longueur_max: 64                  # tokens
+
+specialiste:
+  epochs: 5
+  batch: 32
+  lr: 5.0e-5
+  warmup: 0.1
+
+grille:
+  couches_retirees: [6, 8, 10]      # sur 12
+  strategies: [influence, sommet, perte, hasard]
+  tirages_hasard: 3                 # le témoin est la moyenne de ces tirages
+  calibration: 256                  # exemples d'entraînement qui servent à choisir les couches
+
+reparation_legere:                  # distillation : alpha × KL(spécialiste || élève, température T) + (1 − alpha) × entropie croisée
+  alpha: 0.5
+  temperature: 2.0
+  entrainement: {epochs: 1, batch: 32, lr: 3.0e-5, warmup: 0.1, part: 0.1}   # `part` : part de l'entraînement vue par la réparation
+
+evaluation:
+  n_reglage: 1000
+  batch: 128
+
+bande_temoin: [0.50, 0.75]          # exactitude moyenne du témoin visée
+marge: 0.02                         # perte maximale de la méthode face au spécialiste
+
+sauvegarder: false
+
+quick:
+  base: {nom: google/bert_uncased_L-4_H-256_A-4}
+  taches: [clinc150]
+  donnees: {n_entrainement: 128}
+  specialiste: {epochs: 1, batch: 16}
+  grille: {couches_retirees: [1, 2], tirages_hasard: 2, calibration: 16}
+  reparation_legere: {entrainement: {epochs: 1, batch: 16, part: 1.0}}
+  evaluation: {n_reglage: 16, batch: 16}

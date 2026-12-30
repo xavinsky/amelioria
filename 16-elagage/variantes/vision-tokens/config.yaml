@@ -1,0 +1,43 @@
+# Élagage de tokens d'un ViT spécialisé (fusion de tokens, ToMe) : poste local (GPU 12 Go)
+# Le spécialiste (ViT-L/16 pré-entraîné ImageNet-21k, fine-tuné sur CIFAR-100) lit moins de tokens à chaque couche : les paires
+# les plus semblables sont fusionnées (Bolya et al., 2210.09461 : ×2 de débit pour −0,4 à −2 points sur ViT-L). Besoin
+# d'entreprise : classer plus d'images par seconde sur la même carte. Le témoin retire autant de tokens au hasard ; les deux
+# reçoivent le même court réentraînement.
+base:
+  nom: google/vit-large-patch16-224-in21k
+
+donnees:
+  source: uoft-cs/cifar100
+  n_reglage: 5000                   # tirés de l'entraînement : choix de r et courbe, jamais le test
+  taille: 224
+
+specialiste:
+  epochs: 2
+  batch: 32
+  lr: 2.0e-5
+  warmup: 0.1
+
+elagage:
+  r_candidats: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] # tokens retirés par couche (24 couches, 197 tokens au départ)
+  marge_gain: 0.03                  # r retenu : le plus petit dont le gain de durée atteint critere.gain_min + marge, mesuré sur le réglage
+  reparation: {epochs: 2, batch: 32, lr: 1.0e-5, warmup: 0.05, part: 0.8}   # `part` : part de l'entraînement vue par la réparation
+
+evaluation:
+  batch: 128
+  duree: {repetitions: 7, lots: 8}  # lots d'images du test, durée de la passe avant, en alternance
+
+# Critère, fixé avant la mesure, sur le test (10 000 images) : spécialiste au-dessus du plancher ; borne basse à 95 % de
+# (fusion réentraînée − spécialiste) ≥ −marge ; durée de la passe avant réduite d'au moins `gain_min` (×1,5 de débit) ;
+# borne basse à 95 % de (fusion − témoin au hasard) > 0. Une démonstration vaut sur chaque graine.
+critere:
+  specialiste_min: 0.85
+  marge: 0.01
+  gain_min: 0.33
+
+quick:
+  base: {nom: WinKawaks/vit-tiny-patch16-224}
+  donnees: {n_reglage: 32, n_entrainement: 64, n_test: 32}
+  specialiste: {epochs: 1, batch: 16}
+  elagage: {r_candidats: [2, 4], marge_gain: 0.0, reparation: {epochs: 1, batch: 16, part: 1.0}}
+  evaluation: {batch: 16, duree: {repetitions: 3, lots: 2}}
+  critere: {specialiste_min: 0.0, marge: 0.5, gain_min: 0.05}

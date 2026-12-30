@@ -187,16 +187,26 @@ def plongements_8_bits() -> None:
 
 
 def reparer_imitation(model, tok, cibles: list[dict], c, sortie: str):
-    """Réparation par imitation du spécialiste complet. `c` : section `cicatrisation` (entrainement ; plongements_8_bits)."""
+    """Réparation par imitation du spécialiste complet. `c` : section de réparation (entrainement ; plongements_8_bits ;
+    `lora` : adaptateurs LoRA seuls entraînés, fusionnés dans les poids à la fin, pour un modèle trop gros pour un
+    entraînement complet sur la carte)."""
     if c.get("plongements_8_bits"):
         plongements_8_bits()
     model.train()
     model.config.use_cache = False
+    if c.get("lora"):
+        from peft import get_peft_model
+
+        model = get_peft_model(model, entrainement.config_lora(c.lora))
+        if c.entrainement.get("gradient_checkpointing"):
+            model.enable_input_require_grads()
     trainer = TrainerReponses(
         model=model, args=TrainingArguments(**entrainement.arguments(c.entrainement, sortie, remove_unused_columns=False)),
         train_dataset=cibles, data_collator=functools.partial(assembler, pad=tok.pad_token_id))
     reprise.entrainer(trainer)
     model = entrainement.liberer(trainer).model
+    if c.get("lora"):
+        model = model.merge_and_unload()
     model.gradient_checkpointing_disable()
     model.config.use_cache = True
     return modeles.sans_autocast(model).eval()
@@ -245,20 +255,31 @@ def courbe(model, tok, paliers: list[int], strategie: str, lots, refs, reparer, 
 # --------------------------------------------------------------------------- durées
 
 
-def durees(candidats: dict, tok, prompts: list[str], nouveaux_tokens: int, batch: int = 32, repetitions: int = 5) -> dict:
+def durees(candidats: dict, tok, prompts: list[str], nouveaux_tokens: int, batch: int = 32, repetitions: int = 5,
+           echanger: bool = False) -> dict:
     """Durée de génération des mêmes prompts, à travail égal (`nouveaux_tokens` exactement), pour plusieurs modèles.
 
     Les modèles sont mesurés en alternance, l'ordre tournant à chaque répétition : la dérive de la carte (température,
     fréquence) les touche pareillement. Le premier de `candidats` est la référence des gains, calculés par répétition.
+    Avec `echanger`, un seul modèle est sur la carte à la fois (les autres attendent en RAM, hors du temps mesuré) :
+    pour des modèles qui ne tiennent pas ensemble en mémoire.
     """
+    dev = modeles.appareil()
+
     def une_fois(model):
+        if echanger:
+            model.to(dev)
         if torch.cuda.is_available():
             torch.cuda.synchronize()
         t0 = time.perf_counter()
         modeles.generer(model, tok, prompts, max_new_tokens=nouveaux_tokens, min_new_tokens=nouveaux_tokens, batch=batch)
         if torch.cuda.is_available():
             torch.cuda.synchronize()
-        return time.perf_counter() - t0
+        duree = time.perf_counter() - t0
+        if echanger:
+            model.to("cpu")
+            torch.cuda.empty_cache()
+        return duree
 
     noms = list(candidats)
     for nom in noms:

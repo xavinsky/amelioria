@@ -1,0 +1,77 @@
+# Élagage de couches d'un modèle spécialisé, autre tâche : poste local (GPU 12 Go)
+# Le spécialiste (Qwen2.5-1.5B-Instruct fine-tuné sur les 77 intentions bancaires de banking77) perd 8 de ses 28 couches, puis
+# il est réparé en imitant ses propres réponses. Même protocole et mêmes critères que la variante `specialiste` (CLINC150).
+base:
+  nom: Qwen/Qwen2.5-1.5B-Instruct
+
+donnees:
+  source: banking77                 # trois jeux sans texte commun : entraînement, réglage, test
+  n_entrainement: null              # null : tout l'entraînement (7 994)
+
+systeme: |-
+  You route the requests made to a virtual assistant. Reply with exactly one intent label from this list, and nothing else.
+  Intents: {intentions}
+
+specialiste:
+  perte_sur_la_reponse: true        # un exemple à la fois : logits calculés sur la réponse seule
+  plongements_8_bits: true
+  entrainement: {max_length: 1024, epochs: 4, batch: 1, accumulation: 16, gradient_checkpointing: true, lr: 1.0e-5,
+                 warmup: 40, scheduler: cosine, logging_steps: 50, optim: adamw_bnb_8bit}
+
+elagage:
+  paliers: [2, 2, 2, 2]             # couches retirées avant chaque réparation courte
+  methode: influence                # ShortGPT : la couche qui transforme le moins sa représentation
+  temoin: hasard                    # même nombre de couches, tirées au hasard, même réparation
+  calibration: 128                  # exemples d'entraînement qui servent à choisir les couches, absents de la réparation
+
+# La réparation présente au plus autant d'exemples (28 800) que la spécialisation (31 976), tirés des mêmes données.
+reparation:
+  courte:                           # après chaque palier
+    exemples: 3200
+    plongements_8_bits: true
+    entrainement: {max_steps: 200, batch: 1, accumulation: 16, gradient_checkpointing: true, lr: 2.0e-5, warmup: 20,
+                   scheduler: cosine, logging_steps: 50, optim: adamw_bnb_8bit}
+  longue:                           # après le dernier palier, sur toutes les données
+    plongements_8_bits: true
+    entrainement: {max_steps: 1000, batch: 1, accumulation: 16, gradient_checkpointing: true, lr: 2.0e-5, warmup: 40,
+                   scheduler: cosine, logging_steps: 50, optim: adamw_bnb_8bit}
+
+evaluation:
+  n_test: null                      # null : tout le test (4 500)
+  n_reglage: 500                    # courbe de qualité selon le nombre de couches retirées
+  batch: 32
+  n_textes_generaux: 50             # perplexité hors tâche
+  quantification: 4bit              # spécialiste quantifié, rapporté à titre de comparaison
+  duree: {prompts: 128, nouveaux_tokens: 8, repetitions: 5}
+
+# Critère, fixé avant la mesure, sur le test : origine entre les bornes et spécialiste au-dessus du plancher ; borne basse
+# à 95 % de (élagué − spécialiste) ≥ −marge ; durée de génération réduite d'au moins `gain_min` ; borne basse à 95 % de
+# (élagué − témoin au hasard) > 0. Une démonstration vaut sur chaque graine.
+critere:
+  origine: [0.40, 0.60]
+  specialiste_min: 0.90
+  marge: 0.02
+  gain_min: 0.20
+
+sauvegarder: false                  # true : garde le spécialiste et les modèles élagués
+
+quick:
+  base: {nom: HuggingFaceTB/SmolLM2-135M-Instruct}
+  donnees: {source: banking77, n_entrainement: 32}
+  systeme: "Reply with exactly one intent label from this list, and nothing else. Intents: {intentions}"
+  specialiste:
+    perte_sur_la_reponse: true
+    plongements_8_bits: false
+    entrainement: {epochs: 1, batch: 1, accumulation: 2, gradient_checkpointing: false, warmup: 1, optim: adamw_torch}
+  elagage: {paliers: [1, 1], calibration: 8}
+  reparation:
+    courte: {exemples: 16, plongements_8_bits: false,
+             entrainement: {max_steps: 2, accumulation: 2, gradient_checkpointing: false, warmup: 1, optim: adamw_torch}}
+    longue: {plongements_8_bits: false,
+             entrainement: {max_steps: 2, accumulation: 2, gradient_checkpointing: false, warmup: 1, optim: adamw_torch}}
+  evaluation:
+    n_test: 8
+    n_reglage: 8
+    batch: 8
+    n_textes_generaux: 4
+    duree: {prompts: 8, nouveaux_tokens: 4, repetitions: 3}

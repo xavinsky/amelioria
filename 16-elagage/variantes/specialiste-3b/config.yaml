@@ -1,0 +1,79 @@
+# Élagage de couches d'un modèle spécialisé, grand modèle : poste local (GPU 12 Go)
+# Le spécialiste (Qwen2.5-3B-Instruct fine-tuné par LoRA sur les 150 intentions de CLINC150, adaptateurs fusionnés) perd 10 de
+# ses 36 couches (28 %), puis il est réparé par LoRA en imitant ses propres réponses. Un entraînement complet de 3B ne tient
+# pas sur 12 Go. Les durées échangent les modèles entre la carte et la RAM (6,2 Gio le spécialiste, 4,5 Gio l'élagué).
+base:
+  nom: Qwen/Qwen2.5-3B-Instruct
+
+donnees:
+  source: clinc150                  # trois jeux sans texte commun : entraînement, réglage, test
+  n_entrainement: null              # null : tout l'entraînement (14 995)
+  lot_trie: true                    # origine probablement au-dessus de 60 % : test réduit à un lot à 50 % si besoin
+
+systeme: |-
+  You route the requests made to a virtual assistant. Reply with exactly one intent label from this list, and nothing else.
+  Intents: {intentions}
+
+specialiste:
+  perte_sur_la_reponse: true        # un exemple à la fois : logits calculés sur la réponse seule
+  lora: {r: 64, alpha: 128, dropout: 0.0, modules: all-linear}
+  entrainement: {max_length: 1024, epochs: 2, batch: 1, accumulation: 16, gradient_checkpointing: true, lr: 1.0e-4,
+                 warmup: 40, scheduler: cosine, logging_steps: 50, optim: adamw_torch}
+
+elagage:
+  paliers: [2, 2, 2, 2, 2]          # couches retirées avant chaque réparation courte
+  methode: influence                # ShortGPT : la couche qui transforme le moins sa représentation
+  temoin: hasard                    # même nombre de couches, tirées au hasard, même réparation
+  calibration: 128                  # exemples d'entraînement qui servent à choisir les couches, absents de la réparation
+
+# La réparation présente au plus autant d'exemples (28 800) que la spécialisation (29 990), tirés des mêmes données.
+reparation:
+  courte:                           # après chaque palier
+    exemples: 3200
+    lora: {r: 64, alpha: 128, dropout: 0.0, modules: all-linear}
+    entrainement: {max_steps: 200, batch: 1, accumulation: 16, gradient_checkpointing: true, lr: 1.0e-4, warmup: 20,
+                   scheduler: cosine, logging_steps: 50, optim: adamw_torch}
+  longue:                           # après le dernier palier, sur toutes les données
+    lora: {r: 64, alpha: 128, dropout: 0.0, modules: all-linear}
+    entrainement: {max_steps: 1000, batch: 1, accumulation: 16, gradient_checkpointing: true, lr: 1.0e-4, warmup: 40,
+                   scheduler: cosine, logging_steps: 50, optim: adamw_torch}
+
+evaluation:
+  n_test: null                      # null : tout le test (4 500)
+  n_reglage: 500                    # courbe de qualité selon le nombre de couches retirées
+  batch: 32
+  n_textes_generaux: 50             # perplexité hors tâche
+  duree: {prompts: 128, nouveaux_tokens: 8, repetitions: 5, echanger: true}
+
+# Critère, fixé avant la mesure, sur le test : origine entre les bornes et spécialiste au-dessus du plancher ; borne basse
+# à 95 % de (élagué − spécialiste) ≥ −marge ; durée de génération réduite d'au moins `gain_min` ; borne basse à 95 % de
+# (élagué − témoin au hasard) > 0. Une démonstration vaut sur chaque graine.
+critere:
+  origine: [0.15, 0.85]             # plage où un lot à 50 % reste représentatif ; hors plage, l'exemple est écarté
+  specialiste_min: 0.90
+  marge: 0.02
+  gain_min: 0.20
+
+sauvegarder: false                  # true : garde le spécialiste et les modèles élagués
+
+quick:
+  critere: {origine: [0.0, 1.0]}   # le petit modèle du test rapide n'a pas le score d'origine du vrai modèle
+  base: {nom: HuggingFaceTB/SmolLM2-135M-Instruct}
+  donnees: {source: clinc150, n_entrainement: 32, lot_trie: false}   # le lot trié est vérifié à part (test unitaire)
+  systeme: "Reply with exactly one intent label from this list, and nothing else. Intents: {intentions}"
+  specialiste:
+    perte_sur_la_reponse: true
+    plongements_8_bits: false
+    entrainement: {epochs: 1, batch: 1, accumulation: 2, gradient_checkpointing: false, warmup: 1, optim: adamw_torch}
+  elagage: {paliers: [1, 1], calibration: 8}
+  reparation:
+    courte: {exemples: 16, plongements_8_bits: false,
+             entrainement: {max_steps: 2, accumulation: 2, gradient_checkpointing: false, warmup: 1, optim: adamw_torch}}
+    longue: {plongements_8_bits: false,
+             entrainement: {max_steps: 2, accumulation: 2, gradient_checkpointing: false, warmup: 1, optim: adamw_torch}}
+  evaluation:
+    n_test: 8
+    n_reglage: 8
+    batch: 8
+    n_textes_generaux: 4
+    duree: {prompts: 8, nouveaux_tokens: 4, repetitions: 3}
