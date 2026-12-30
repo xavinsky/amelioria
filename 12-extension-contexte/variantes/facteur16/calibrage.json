@@ -1,0 +1,64 @@
+{
+  "regle": {
+    "fenetre_au_moins": 0.8,
+    "cible_au_plus": 0.3,
+    "n": 100
+  },
+  "mesures": {
+    "une_cle": {
+      "fenetre": 1.0,
+      "cible": 0.0,
+      "retenue": true
+    },
+    "multi_cles_2": {
+      "fenetre": 0.85,
+      "cible": 0.0,
+      "retenue": true
+    },
+    "multi_cles_3": {
+      "fenetre": 0.87,
+      "cible": 0.0,
+      "retenue": true
+    },
+    "multi_cles_4": {
+      "fenetre": 0.79,
+      "cible": 0.0,
+      "retenue": false
+    },
+    "multi_cles_8": {
+      "fenetre": 0.69,
+      "cible": 0.0,
+      "retenue": false
+    },
+    "multi_valeurs_2": {
+      "fenetre": 0.32,
+      "cible": 0.0,
+      "retenue": false
+    },
+    "multi_valeurs_4": {
+      "fenetre": 0.19,
+      "cible": 0.0,
+      "retenue": false
+    },
+    "variables_1": {
+      "fenetre": 0.0,
+      "cible": 0.0,
+      "retenue": false
+    },
+    "variables_2": {
+      "fenetre": 0.0,
+      "cible": 0.0,
+      "retenue": false
+    },
+    "variables_4": {
+      "fenetre": 0.0,
+      "cible": 0.0,
+      "retenue": false
+    }
+  },
+  "retenues": [
+    "une_cle",
+    "multi_cles_2",
+    "multi_cles_3"
+  ]
+}

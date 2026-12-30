@@ -195,6 +195,10 @@ Papiers de recherche des techniques du dépôt, rangés par dossier. Les identif
 | **LongRoPE** | Ding et al., *LongRoPE: Extending LLM Context Window Beyond 2 Million Tokens* (2024) | [2402.13753](https://arxiv.org/abs/2402.13753) | Facteurs de mise à l'échelle par dimension trouvés par recherche |
 | **Ring Attention** | Liu et al., *Ring Attention with Blockwise Transformers for Near-Infinite Context* (2023) | [2310.01889](https://arxiv.org/abs/2310.01889) | Répartir une séquence très longue entre plusieurs GPU |
 | **RULER** | Hsieh et al., *RULER: What's the Real Context Size of Your Long-Context Language Models?* (2024) | [2404.06654](https://arxiv.org/abs/2404.06654) | Mesurer la taille de contexte réellement utilisable |
+| **LongLoRA** | Chen et al., *LongLoRA: Efficient Fine-tuning of Long-Context Large Language Models* (2023) | [2309.12307](https://arxiv.org/abs/2309.12307) | LoRA avec plongements et normes entraînables : sans eux, la LoRA seule échoue aux contextes longs |
+| **ProLong** | Gao et al., *How to Train Long-Context Language Models (Effectively)* (2024) | [2410.02660](https://arxiv.org/abs/2410.02660) | 60 % de texte long, 40 % de court ; la perplexité ne suffit pas, il faut des tâches de récupération |
+| **Données pour 128K** | Fu et al., *Data Engineering for Scaling Language Models to 128K Context* (2024) | [2402.10171](https://arxiv.org/abs/2402.10171) | 0,5 à 5 milliards de tokens suffisent ; sur-échantillonner les textes longs |
+| **Base de RoPE** | Men et al., *Base of RoPE Bounds Context Length* (2024) | [2405.14591](https://arxiv.org/abs/2405.14591) | Borne basse de la base de RoPE selon la longueur visée |
 
 ## 13 — Extension de vocabulaire
 

@@ -1,0 +1,88 @@
+# Extension de contexte 2k -> 8k du SmolLM-360M, données et longueur d'entraînement de ProLong : YaRN ×8
+# (2 048 -> 16 384) puis ~128 M tokens entraînés à 16 384, le double de la longueur évaluée (8 000). Textes longs
+# mêlés de livres PG-19, de code (codeparrot) et d'articles arXiv ; textes courts de FineWeb (non éducatif : FineWeb-Edu
+# seul « performe mal » comme composante courte). Budget : 1 500 pas × 8 exemples × ~10 650 tokens en moyenne.
+# Le témoin entraîne les mêmes exemples sans la mise à l'échelle.
+modele:
+  nom: HuggingFaceTB/SmolLM-360M    # contexte d'origine 2 048
+
+contexte:
+  methode: yarn
+  facteur: 8                        # 2 048 -> 16 384
+  original: null
+
+recette:
+  type: yarn_long
+
+donnees:
+  longueur_longue: 16384
+  longueur_courte: 2048
+  part_longue: 0.6                  # ProLong : 60 % de long, 40 % de court
+  blocs_par_livre: 12               # aucun livre ne domine
+  sources_longues:
+    - {nom: livres, part: 0.4}
+    - {nom: codeparrot/codeparrot-clean, champ: content, part: 0.3}
+    - {nom: ccdv/arxiv-summarization, champ: article, part: 0.3}
+  source_courte:
+    nom: HuggingFaceFW/fineweb
+    config: sample-10BT
+
+entrainement:
+  max_steps: 1500
+  batch: 1
+  accumulation: 8
+  lr: 2.0e-5                        # YaRN : 2e-5
+  warmup: 50
+  scheduler: cosine
+  gradient_checkpointing: true
+  optim: adamw_bnb_8bit             # état de l'optimiseur en 8 bits : 3 Gio de moins à 360M
+  logging_steps: 20
+
+evaluation:
+  longueur_fenetre: 2000            # prompt de 2 000 tokens au plus : la fenêtre d'origine moins la réponse
+  longueur_cible: 8000
+  courbe: [4000, 6000]
+  n: 300                            # questions par famille aux deux longueurs du critère
+  n_courbe: 100
+  n_livres: 20                      # livres PG-19 (validation) : fond des tâches et perplexité longue
+  budget_lot: 16000                 # tokens de prompt par lot de génération
+
+# Familles candidates ; le calibrage garde celles que l'origine réussit dans sa fenêtre et manque à la longueur visée.
+taches:
+  - {nom: une_cle, type: une_cle}
+  - {nom: multi_cles_2, type: multi_cles, n_cles: 2}
+  - {nom: multi_cles_3, type: multi_cles, n_cles: 3}
+  - {nom: multi_cles_4, type: multi_cles, n_cles: 4}
+  - {nom: multi_cles_8, type: multi_cles, n_cles: 8}
+  - {nom: multi_valeurs_2, type: multi_valeurs, n_valeurs: 2}
+  - {nom: multi_valeurs_4, type: multi_valeurs, n_valeurs: 4}
+  - {nom: variables_1, type: variables, sauts: 1}
+  - {nom: variables_2, type: variables, sauts: 2}
+  - {nom: variables_4, type: variables, sauts: 4}
+
+calibrage:
+  graine0: 900000                   # questions distinctes de celles de la mesure (graine0 = 0)
+  n: 100
+  min_fenetre: 0.8
+  max_cible: 0.3
+
+# Critère, fixé avant toute mesure de la recette. Pour chaque famille retenue : à la longueur visée, recette − origine
+# a sa borne basse à 95 % au-dessus de 0 et le score de la recette vaut au moins `ratio_fenetre` fois celui de
+# l'origine dans sa fenêtre ; recette − témoin a sa borne basse au-dessus de 0 ; dans la fenêtre d'origine, la recette
+# perd au plus `marge_fenetre`. Toutes les graines, toutes les familles.
+critere:
+  ratio_fenetre: 0.7
+  marge_fenetre: 0.10
+
+garder_modeles: false
+
+quick:
+  modele: {nom: HuggingFaceTB/SmolLM2-135M-Instruct}
+  contexte: {original: 256, facteur: 2}
+  donnees: {longueur_longue: 480, longueur_courte: 160}
+  entrainement: {max_steps: 3, accumulation: 2, warmup: 1, logging_steps: 1, optim: adamw_torch}
+  evaluation: {longueur_fenetre: 220, longueur_cible: 460, courbe: [340], n: 3, n_courbe: 2, n_livres: 2, budget_lot: 1000}
+  taches:
+    - {nom: une_cle, type: une_cle}
+    - {nom: multi_valeurs_2, type: multi_valeurs, n_valeurs: 2}
+  calibrage: {graine0: 900000, n: 3, min_fenetre: 0.0, max_cible: 1.0}
